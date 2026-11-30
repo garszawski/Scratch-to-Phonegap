@@ -1,0 +1,60 @@
+# Bouwt de iOS-app (map ios/) op een gratis macOS-server van GitHub en maakt een ongetekende
+# FitLog.ipa. Die installeer je met SideStore of AltStore (zie ios/README.md).
+name: iOS-app bouwen (IPA)
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode-versie
+        run: xcodebuild -version
+
+      - name: Bouwen zonder ondertekening
+        working-directory: ios
+        run: |
+          xcodebuild archive \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/FitLog.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: IPA maken
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/FitLog.xcarchive/Products/Applications/FitLog.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qry FitLog.ipa Payload
+          ls -la "$RUNNER_TEMP/ipa/FitLog.ipa"
+
+      - name: IPA bewaren bij deze run
+        uses: actions/upload-artifact@v4
+        with:
+          name: FitLog-ipa
+          path: ${{ runner.temp }}/ipa/FitLog.ipa
+
+      - name: Publiceren als release "ios-latest" (alleen vanaf master)
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-latest --yes --cleanup-tag || true
+          gh release create ios-latest "$RUNNER_TEMP/ipa/FitLog.ipa" \
+            --title "FitLog voor iPhone (nieuwste versie)" \
+            --notes "Ongetekende IPA. Installeren met SideStore of AltStore: zie ios/README.md." \
+            --target "$GITHUB_SHA"
