@@ -99,17 +99,28 @@ struct SmartItem: Codable, Identifiable, Hashable {
     var category: String
 }
 
-/// Eén dag uit het weekmenu.
+/// Eén eetmoment uit de weekplanning.
+struct SmartMeal: Codable, Hashable {
+    var slot: String // Meal.rawValue: ontbijt, lunch, diner, snack
+    var time: String // HH:mm
+    var name: String
+    var note: String
+    var howTo: String
+    var kcal: Double
+    var p: Double
+    var c: Double
+    var f: Double
+}
+
+/// Eén dag uit de weekplanning.
 struct SmartDay: Codable, Identifiable, Hashable {
     var id = UUID().uuidString
-    var day: String
-    var breakfast: String
-    var lunch: String
-    var dinner: String
-    var snack: String
-    var kcal: Double
-    var proteinG: Double
-    var howTo: String
+    var date: String // yyyy-MM-dd
+    var prep: String
+    var meals: [SmartMeal]
+
+    var kcal: Double { meals.reduce(0) { $0 + $1.kcal } }
+    var protein: Double { meals.reduce(0) { $0 + $1.p } }
 }
 
 struct SmartPlan: Codable, Identifiable {
@@ -123,6 +134,46 @@ struct SmartPlan: Codable, Identifiable {
     var tips: String
     var model: String
     var searches: Int
+
+    /// Zet het weekmenu om naar geplande maaltijden voor de app.
+    var plannedMeals: [PlannedMeal] {
+        days.filter { !$0.date.isEmpty }.flatMap { d in
+            d.meals.map { m in
+                PlannedMeal(date: d.date, time: m.time, meal: m.slot, name: m.name, note: m.note, howTo: m.howTo,
+                            kcal: m.kcal, p: m.p, c: m.c, f: m.f)
+            }
+        }
+    }
+
+    var prepNotes: [PrepNote] {
+        days.filter { !$0.date.isEmpty && !$0.prep.isEmpty }.map { PrepNote(date: $0.date, text: $0.prep) }
+    }
+}
+
+// Vergevingsgezind: lijsten van een oudere app-versie blijven leesbaar.
+extension SmartDay {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: c.value(.id, UUID().uuidString), date: c.value(.date, ""), prep: c.value(.prep, ""), meals: c.list(.meals))
+    }
+}
+
+extension SmartPlan {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: c.value(.id, UUID().uuidString),
+            created: c.value(.created, Date()),
+            weekLabel: c.value(.weekLabel, "Weeklijst"),
+            theme: c.value(.theme, ""),
+            totalEur: c.value(.totalEur, 0),
+            items: c.list(.items),
+            days: c.list(.days),
+            tips: c.value(.tips, ""),
+            model: c.value(.model, ""),
+            searches: c.int(.searches, 0)
+        )
+    }
 }
 
 enum SmartPlanHistory {
@@ -169,7 +220,7 @@ enum ClaudeShopping {
         ["type": type, "description": description]
     }
 
-    private static var planTool: [String: Any] {
+    private static func planTool(dates: [String]) -> [String: Any] {
         var itemProps: [String: Any] = [:]
         itemProps["name"] = field("string", "Productnaam zoals in de winkel")
         itemProps["amount"] = field("string", "Hoeveelheid, bv. '1 kg' of '2 × 500 g'")
@@ -186,23 +237,41 @@ enum ClaudeShopping {
             "properties": itemProps,
         ]
         let itemsArray: [String: Any] = ["type": "array", "items": item]
+        var mealProps: [String: Any] = [:]
+        let slotEnum: [String: Any] = [
+            "type": "string",
+            "enum": ["ontbijt", "lunch", "diner", "snack"],
+            "description": "Soort eetmoment; snack = tussendoor, ook voor of na de training",
+        ]
+        mealProps["slot"] = slotEnum
+        mealProps["time"] = field("string", "Tijdstip in 24-uursnotatie HH:MM, bv. '07:30'")
+        mealProps["name"] = field("string", "Wat je eet, concreet met hoeveelheden, bv. '250 g skyr + 40 g havermout + 1 banaan'")
+        mealProps["note"] = field("string", "Korte context zoals 'voor de training', 'na de training' of 'restje van gisteren'; anders lege string")
+        mealProps["how_to"] = field("string", "Bereiding in 1 zin; lege string als er niets te bereiden valt")
+        mealProps["kcal"] = field("number", "kcal van dit eetmoment")
+        mealProps["protein_g"] = field("number", "Gram eiwit")
+        mealProps["carbs_g"] = field("number", "Gram koolhydraten")
+        mealProps["fat_g"] = field("number", "Gram vet")
+        let meal: [String: Any] = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slot", "time", "name", "note", "how_to", "kcal", "protein_g", "carbs_g", "fat_g"],
+            "properties": mealProps,
+        ]
+
         var dayProps: [String: Any] = [:]
-        let dayEnum: [String: Any] = ["type": "string", "enum": dayNames]
-        dayProps["day"] = dayEnum
-        dayProps["breakfast"] = field("string", "Ontbijt, kort (bv. 'Skyr met havermout en banaan')")
-        dayProps["lunch"] = field("string", "Lunch, kort")
-        dayProps["dinner"] = field("string", "Avondeten, kort")
-        dayProps["snack"] = field("string", "Tussendoortje, kort")
-        dayProps["kcal"] = field("number", "Totaal kcal van de dag (schatting)")
-        dayProps["protein_g"] = field("number", "Totaal gram eiwit van de dag (schatting)")
-        dayProps["how_to"] = field("string", "Hoe maak je het avondeten: 1 à 2 korte zinnen")
+        let dateEnum: [String: Any] = ["type": "string", "enum": dates, "description": "Datum (yyyy-MM-dd)"]
+        dayProps["date"] = dateEnum
+        dayProps["prep"] = field("string", "Meal prep voor deze dag, bv. 'Kook 500 g rijst en bak 900 g kip voor ma t/m wo'; lege string als er niets te preppen is")
+        let mealsArray: [String: Any] = ["type": "array", "items": meal, "description": "4 à 6 eetmomenten, in volgorde van tijd"]
+        dayProps["meals"] = mealsArray
         let day: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
-            "required": ["day", "breakfast", "lunch", "dinner", "snack", "kcal", "protein_g", "how_to"],
+            "required": ["date", "prep", "meals"],
             "properties": dayProps,
         ]
-        var days = field("array", "Weekmenu: precies 7 dagen, maandag tot en met zondag, met de producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
+        var days = field("array", "Weekplanning: precies 7 dagen, één per datum, met alleen producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
         days["items"] = day
 
         var props: [String: Any] = [:]
@@ -226,49 +295,69 @@ enum ClaudeShopping {
         ]
     }
 
-    private static func prompt(_ s: SmartListSettings, profile: Profile, theme: String, recent: [String], dinners: [String]) -> String {
+    private static func prompt(_ s: SmartListSettings, profile: Profile, theme: String, dates: [String],
+                               recent: [String], dinners: [String]) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nl_BE")
         f.dateFormat = "EEEE d MMMM yyyy"
         let place = s.city.trimmingCharacters(in: .whitespaces).isEmpty ? (s.country == "NL" ? "Nederland" : "België") : "\(s.city), \(s.country == "NL" ? "Nederland" : "België")"
         let target = max(10, s.budget - 5)
         let gym = profile.gymDays.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.compactMap { weekdayNames.indices.contains($0) ? weekdayNames[$0].lowercased() : nil }
-        let training = gym.isEmpty ? "4× per week" : "trainingsdagen: \(gym.joined(separator: ", "))"
+        let gymTime = String(format: "%02d:%02d", profile.gymHour, profile.gymMinute)
+        let training = gym.isEmpty
+            ? "Ik doe 4× per week krachttraining, meestal rond \(gymTime)."
+            : "Ik doe krachttraining op \(gym.joined(separator: ", ")), telkens rond \(gymTime) (± 1,5 uur)."
+        let first = dates.first.map { f.string(from: Day.date($0)) } ?? ""
+        let last = dates.last.map { f.string(from: Day.date($0)) } ?? ""
+        let t = profile.targets
         var lines = [
-            "Vandaag is het \(f.string(from: Date())). Ik woon in \(place) en doe aan krachttraining (\(training)).",
-            "Maak mijn boodschappenlijst voor de komende 7 dagen, voor 1 persoon, plus een weekmenu per dag (maandag t/m zondag): ontbijt, lunch, avondeten en een tussendoortje.",
+            "Vandaag is het \(f.string(from: Date())). Ik woon in \(place). \(training)",
+            "Maak mijn boodschappenlijst en een weekplanning (wanneer ik wat eet) voor 1 persoon, van \(first) t/m \(last).",
             "",
-            "Zoek eerst de folders/promoties van DEZE week bij: \(s.stores.joined(separator: ", ")). Bouw de lijst zoveel mogelijk rond die acties.",
-            "Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder. Het totaal mag het maximum nooit overschrijden.",
-            "Voeding per dag: ± \(Fmt.num(profile.targets.kcal)) kcal en minstens \(Fmt.num(profile.targets.p)) g eiwit. Goedkope eiwitbronnen zijn welkom.",
-            "Thema van de week: \(theme) – laat een paar avondmaaltijden in die keuken vallen.",
-            "Weekmenu: gebruik alleen wat op de lijst staat. Restjes hergebruiken mag (bv. 2 avonden hetzelfde) om binnen budget te blijven.\(gym.isEmpty ? "" : " Geef op trainingsdagen iets meer koolhydraten rond de training.")",
+            "BOODSCHAPPEN",
+            "- Zoek eerst de folders/promoties van DEZE week bij: \(s.stores.joined(separator: ", ")). Bouw alles zoveel mogelijk rond die acties.",
+            "- Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder. Het totaal mag het maximum nooit overschrijden.",
+            "- De hoeveelheden moeten precies genoeg zijn voor de weekplanning: niet te veel, niet te weinig.",
+            "",
+            "WEEKPLANNING (zo optimaal mogelijk voor spieropbouw)",
+            "- Dagdoel: ± \(Fmt.num(t.kcal)) kcal, minstens \(Fmt.num(t.p)) g eiwit, ± \(Fmt.num(t.c)) g koolhydraten en ± \(Fmt.num(t.f)) g vet. Elke dag binnen ±10 %.",
+            "- 4 à 6 eetmomenten per dag met een vast tijdstip. Verdeel het eiwit: 25–45 g per hoofdmaaltijd, geen dag met bijna al het eiwit in één maaltijd.",
+            "- Trainingsdagen: 1,5 à 2,5 uur vóór de training een maaltijd of snack met vooral koolhydraten, wat eiwit en weinig vet; binnen 1 à 2 uur na de training een maaltijd met 30–45 g eiwit en flink wat koolhydraten. Zet dat in note.",
+            "- Rustdagen: iets minder koolhydraten, evenveel eiwit.",
+            "- Een eiwitrijk moment voor het slapengaan (bv. kwark of skyr) is welkom.",
+            "- Meal prep: kook in 1 à 2 sessies per week voor meerdere dagen en zet dat in prep van die dag. Restjes hergebruiken mag.",
+            "- Realistische tijden voor een student: ontbijt rond 7:30–8:30, lunch rond 12:30, avondeten rond 18:30–19:30, tenzij de training iets anders vraagt.",
+            "- Thema van de week: \(theme) – laat een paar avondmaaltijden in die keuken vallen.",
         ]
         if s.exam {
-            lines.append("Het is blok-/examenweek: alles moet snel en makkelijk zijn (max. 10 minuten bereiding), denk aan meal prep, diepvries en kant-en-klare basisproducten.")
+            lines.append("- Het is blok-/examenweek: alles moet snel en makkelijk zijn (max. 10 minuten bereiding), denk aan meal prep, diepvries en kant-en-klare basisproducten. Hou de eetmomenten regelmatig, dat helpt ook bij het studeren.")
         }
         if !recent.isEmpty {
-            lines.append("Zorg voor variatie: deze hoofdproducten had ik de afgelopen weken al, kies waar het kan iets anders: \(recent.joined(separator: ", ")).")
+            lines.append("- Variatie: deze hoofdproducten had ik de afgelopen weken al, kies waar het kan iets anders: \(recent.joined(separator: ", ")).")
         }
         if !dinners.isEmpty {
-            lines.append("Deze avondmaaltijden had ik recent al, herhaal ze niet: \(dinners.joined(separator: "; ")).")
+            lines.append("- Deze avondmaaltijden had ik recent al, herhaal ze niet: \(dinners.joined(separator: "; ")).")
         }
         let wishes = s.wishes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !wishes.isEmpty { lines.append("Mijn wensen: \(wishes)") }
+        if !wishes.isEmpty { lines.append("- Mijn wensen (gaan voor): \(wishes)") }
         lines.append("")
-        lines.append("Gebruik realistische Belgische/Nederlandse winkelprijzen. Sla het resultaat op met save_shopping_plan.")
+        lines.append("Gebruik realistische Belgische/Nederlandse winkelprijzen en voedingswaarden. Sla het resultaat op met save_shopping_plan.")
         return lines.joined(separator: "\n")
     }
 
     /// Maakt de weeklijst. Kan 1–3 minuten duren (Claude zoekt eerst de folders).
-    static func makePlan(settings s: SmartListSettings, profile: Profile, apiKey: String) async throws -> SmartPlan {
+    static func makePlan(settings s: SmartListSettings, profile: Profile, start: Date, apiKey: String) async throws -> SmartPlan {
         guard !apiKey.isEmpty else { throw ClaudeError.noKey }
+        let firstDay = Day.key(from: start)
+        let dates = (0..<7).map { Day.add(firstDay, days: $0) }
         let theme = s.theme == "Verras me" ? (SmartListSettings.themes.dropFirst().randomElement() ?? "Italiaans") : s.theme
         let history = SmartPlanHistory.load().prefix(3)
         let recent = Array(Set(history.flatMap { plan in
             plan.items.filter { $0.category == "Vlees, vis & eiwit" || $0.category == "Groente & fruit" }.map { $0.name }
         })).sorted().prefix(25)
-        let dinners = Array(Set(history.prefix(2).flatMap { $0.days.map { $0.dinner } }.filter { !$0.isEmpty })).sorted().prefix(14)
+        let dinners = Array(Set(history.prefix(2).flatMap { plan in
+            plan.days.flatMap { d in d.meals.filter { $0.slot == "diner" }.map { $0.name } }
+        })).sorted().prefix(14)
 
         var search: [String: Any] = [
             "type": "web_search_20260318",
@@ -285,7 +374,7 @@ enum ClaudeShopping {
         search["user_location"] = location
 
         var messages: [[String: Any]] = [
-            ["role": "user", "content": prompt(s, profile: profile, theme: theme, recent: Array(recent), dinners: Array(dinners))],
+            ["role": "user", "content": prompt(s, profile: profile, theme: theme, dates: dates, recent: Array(recent), dinners: Array(dinners))],
         ]
         let useFallbacks = s.model != "claude-haiku-5-5" // Haiku heeft geen server-side fallback
         var container: String? = nil
@@ -296,8 +385,8 @@ enum ClaudeShopping {
                 "model": s.model,
                 "max_tokens": 16000,
                 "output_config": ["effort": "medium"],
-                "system": "Je bent een slimme, budgetbewuste boodschappenplanner voor een student die aan krachttraining doet. Je baseert je op de actuele folders van deze week, houdt het budget strikt aan en zorgt elke week voor variatie.",
-                "tools": [search, planTool],
+                "system": "Je bent een slimme, budgetbewuste boodschappen- en voedingsplanner voor een student die aan krachttraining doet. Je baseert je op de actuele folders van deze week, houdt het budget strikt aan, plant de maaltijden rond de trainingen en zorgt elke week voor variatie.",
+                "tools": [search, planTool(dates: dates)],
                 "tool_choice": ["type": "auto"],
                 "messages": messages,
             ]
@@ -366,18 +455,24 @@ enum ClaudeShopping {
             )
         }
         let rawDays = input["days"] as? [[String: Any]] ?? []
-        let days = rawDays.map { d in
-            SmartDay(
-                day: d["day"] as? String ?? "",
-                breakfast: d["breakfast"] as? String ?? "",
-                lunch: d["lunch"] as? String ?? "",
-                dinner: d["dinner"] as? String ?? "",
-                snack: d["snack"] as? String ?? "",
-                kcal: number(d["kcal"]),
-                proteinG: number(d["protein_g"]),
-                howTo: d["how_to"] as? String ?? ""
-            )
-        }
+        let slots = Set(Meal.allCases.map { $0.rawValue })
+        let days = rawDays.map { d -> SmartDay in
+            let rawMeals = d["meals"] as? [[String: Any]] ?? []
+            let meals = rawMeals.map { m in
+                SmartMeal(
+                    slot: (m["slot"] as? String).flatMap { slots.contains($0) ? $0 : nil } ?? "snack",
+                    time: MealTime.normalize(m["time"] as? String ?? "12:00"),
+                    name: m["name"] as? String ?? "Maaltijd",
+                    note: m["note"] as? String ?? "",
+                    howTo: m["how_to"] as? String ?? "",
+                    kcal: number(m["kcal"]),
+                    p: number(m["protein_g"]),
+                    c: number(m["carbs_g"]),
+                    f: number(m["fat_g"])
+                )
+            }.sorted { $0.time < $1.time }
+            return SmartDay(date: d["date"] as? String ?? "", prep: d["prep"] as? String ?? "", meals: meals)
+        }.sorted { $0.date < $1.date }
         let total = items.reduce(0) { $0 + $1.priceEur }
         return SmartPlan(
             weekLabel: input["week_label"] as? String ?? "Deze week",
@@ -402,7 +497,19 @@ struct SmartShoppingView: View {
     @State private var plan: SmartPlan? = SmartPlanHistory.load().first
     @State private var busy = false
     @State private var errorText: String? = nil
-    @State private var added = false
+    @State private var applied = false
+    @State private var startDate = SmartShoppingView.defaultStart()
+
+    /// Za/zo → planning vanaf volgende maandag, anders vanaf vandaag.
+    static func defaultStart() -> Date {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        switch cal.component(.weekday, from: today) {
+        case 7: return cal.date(byAdding: .day, value: 2, to: today) ?? today
+        case 1: return cal.date(byAdding: .day, value: 1, to: today) ?? today
+        default: return today
+        }
+    }
 
     var body: some View {
         Form {
@@ -471,6 +578,7 @@ struct SmartShoppingView: View {
 
     private var weekSection: some View {
         Section("Deze week") {
+            DatePicker("Planning vanaf", selection: $startDate, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
             Picker("Thema", selection: $settings.theme) {
                 ForEach(SmartListSettings.themes, id: \.self) { Text($0).tag($0) }
             }
@@ -542,21 +650,23 @@ struct SmartShoppingView: View {
                 }
             }
             .padding(.vertical, 4)
-            Button(added ? "Op je boodschappenlijst gezet" : "Zet alles op mijn boodschappenlijst") {
-                for item in plan.items {
-                    let detail = ([item.amount, "€\(Fmt.num(item.priceEur, 2))", item.store] + (item.promo.isEmpty ? [] : [item.promo]))
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " · ")
-                    store.addShopping(item.name, amount: detail, category: item.category)
-                }
-                added = true
+            Button {
+                apply(plan)
+            } label: {
+                Label(applied ? "Staat op je lijst en in je weekplanning" : "Zet in de app: boodschappen + weekplanning",
+                      systemImage: applied ? "checkmark.circle.fill" : "square.and.arrow.down.fill")
             }
-            .disabled(added)
+            .disabled(applied)
+            if applied {
+                NavigationLink { MealPlanView() } label: {
+                    Label("Bekijk je weekplanning", systemImage: "calendar")
+                }
+            }
         }
         .listRowBackground(Theme.card)
 
         if !plan.days.isEmpty {
-            Section("Weekmenu") {
+            Section("Weekplanning") {
                 ForEach(plan.days) { d in dayRow(d) }
             }
             .listRowBackground(Theme.card)
@@ -589,54 +699,63 @@ struct SmartShoppingView: View {
         }
     }
 
-    private var todayName: String {
-        ClaudeShopping.weekdayNames[Calendar.current.component(.weekday, from: Date()) - 1]
-    }
-
-    private var gymDayNames: Set<String> {
-        Set(store.data.profile.gymDays.compactMap { ClaudeShopping.weekdayNames.indices.contains($0) ? ClaudeShopping.weekdayNames[$0] : nil })
+    private func isGymDay(_ date: String) -> Bool {
+        store.data.profile.gymDays.contains(Calendar.current.component(.weekday, from: Day.date(date)) - 1)
     }
 
     private func dayRow(_ d: SmartDay) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(d.day).font(.headline)
-                if d.day == todayName {
-                    Text("VANDAAG")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Theme.red, in: Capsule())
-                }
-                if gymDayNames.contains(d.day) {
+                Text(Day.long(d.date).capitalized).font(.headline)
+                if isGymDay(d.date) {
                     Image(systemName: "dumbbell.fill").font(.caption).foregroundStyle(Theme.red)
                 }
                 Spacer()
-                Text("\(Fmt.num(d.kcal)) kcal · \(Fmt.num(d.proteinG)) g eiwit")
+                Text("\(Fmt.num(d.kcal)) kcal · \(Fmt.num(d.protein)) g eiwit")
                     .font(.caption)
                     .foregroundStyle(Theme.text2)
                     .monospacedDigit()
             }
-            mealLine("sunrise.fill", d.breakfast)
-            mealLine("sun.max.fill", d.lunch)
-            mealLine("moon.stars.fill", d.dinner)
-            mealLine("carrot.fill", d.snack)
-            if !d.howTo.isEmpty {
-                Text(d.howTo).font(.caption).foregroundStyle(Theme.text2)
+            if !d.prep.isEmpty {
+                Label(d.prep, systemImage: "fork.knife")
+                    .font(.caption)
+                    .foregroundStyle(Theme.text2)
+            }
+            ForEach(d.meals, id: \.self) { m in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(m.time)
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(m.note.isEmpty ? Theme.text2 : Theme.red)
+                        .frame(width: 40, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(m.name).font(.subheadline)
+                        Text(mealMeta(m))
+                            .font(.caption2)
+                            .foregroundStyle(Theme.text2)
+                    }
+                }
             }
         }
         .padding(.vertical, 4)
     }
 
-    @ViewBuilder
-    private func mealLine(_ icon: String, _ text: String) -> some View {
-        if !text.isEmpty {
-            Label {
-                Text(text).font(.subheadline)
-            } icon: {
-                Image(systemName: icon).font(.caption).foregroundStyle(Theme.text2)
-            }
+    private func mealMeta(_ m: SmartMeal) -> String {
+        var parts: [String] = [Meal(rawValue: m.slot)?.label ?? "Eten"]
+        if !m.note.isEmpty { parts.append(m.note) }
+        parts.append("\(Fmt.num(m.kcal)) kcal · \(Fmt.num(m.p)) g eiwit")
+        return parts.joined(separator: " · ")
+    }
+
+    private func apply(_ plan: SmartPlan) {
+        for item in plan.items {
+            let detail = ([item.amount, "€\(Fmt.num(item.priceEur, 2))", item.store] + (item.promo.isEmpty ? [] : [item.promo]))
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            store.addShopping(item.name, amount: detail, category: item.category)
         }
+        store.applyMealPlan(plan.plannedMeals, prep: plan.prepNotes)
+        applied = true
     }
 
     private func generate() async {
@@ -646,9 +765,9 @@ struct SmartShoppingView: View {
         }
         busy = true
         errorText = nil
-        added = false
+        applied = false
         do {
-            let result = try await ClaudeShopping.makePlan(settings: settings, profile: store.data.profile, apiKey: key)
+            let result = try await ClaudeShopping.makePlan(settings: settings, profile: store.data.profile, start: startDate, apiKey: key)
             SmartPlanHistory.add(result)
             plan = result
         } catch {

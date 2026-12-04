@@ -45,6 +45,7 @@ struct FoodScreen: View {
                     let list = entries.filter { $0.meal == meal.rawValue }
                     let kcal = Store.sum(list).kcal
                     let canCopy = list.isEmpty && yesterday.contains { $0.meal == meal.rawValue }
+                    let planned = store.plannedMeals(date).filter { $0.meal == meal.rawValue && !store.isLogged($0) }
                     Section {
                         ForEach(list) { entry in
                             Button { editing = entry } label: { EntryRow(entry: entry) }
@@ -53,6 +54,9 @@ struct FoodScreen: View {
                         .onDelete { offsets in
                             let ids = offsets.map { list[$0].id }
                             ids.forEach { store.deleteEntry($0) }
+                        }
+                        ForEach(planned) { pm in
+                            PlannedMealRow(meal: pm, showHowTo: false)
                         }
                         Button { addMeal = meal } label: {
                             Label("Toevoegen", systemImage: "plus")
@@ -103,6 +107,8 @@ struct FoodScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack(spacing: 16) {
+                        NavigationLink { MealPlanView() } label: { Image(systemName: "calendar") }
+                            .accessibilityLabel("Weekplanning")
                         NavigationLink { ShoppingView() } label: { Image(systemName: "cart") }
                             .accessibilityLabel("Boodschappenlijst")
                         Button { scanning = true } label: { Image(systemName: "barcode.viewfinder") }

@@ -66,10 +66,12 @@ struct RootView: View {
             if !store.data.profile.onboarded { showOnboarding = true }
             Accent.current = store.data.profile.accent
             GymReminders.reschedule(store.data)
+            MealReminders.reschedule(store.data)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 GymReminders.reschedule(store.data)
+                MealReminders.reschedule(store.data)
             } else {
                 store.save()
             }

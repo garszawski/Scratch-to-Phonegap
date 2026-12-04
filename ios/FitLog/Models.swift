@@ -54,6 +54,7 @@ struct Profile: Codable {
     var gymHour: Int = 18
     var gymMinute: Int = 0
     var gymReminders: Bool = false
+    var mealReminders: Bool = false
 }
 
 struct WeightEntry: Codable, Identifiable, Hashable {
@@ -217,6 +218,8 @@ struct AppData: Codable {
     var customExercises: [Exercise] = []
     var shopping: [ShoppingItem] = []
     var imports: [String] = []
+    var mealPlan: [PlannedMeal] = []
+    var mealPrep: [PrepNote] = []
 }
 
 // MARK: - Vergevingsgezind decoderen
@@ -290,6 +293,7 @@ extension Profile {
         gymHour = c.int(.gymHour, gymHour)
         gymMinute = c.int(.gymMinute, gymMinute)
         gymReminders = c.value(.gymReminders, gymReminders)
+        mealReminders = c.value(.mealReminders, mealReminders)
     }
 }
 
@@ -443,5 +447,7 @@ extension AppData {
         customExercises = c.list(.customExercises)
         shopping = c.list(.shopping)
         imports = c.value(.imports, [])
+        mealPlan = c.list(.mealPlan)
+        mealPrep = c.list(.mealPrep)
     }
 }

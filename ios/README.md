@@ -33,11 +33,17 @@ Bij **Voeding** (winkelwagen-icoon) staat je boodschappenlijst, per afdeling en 
 Bovenaan de boodschappenlijst: **Slimme weeklijst met Claude**. Claude zoekt de folders/promoties van déze week
 bij jouw winkels (Aldi, Lidl, Colruyt, Delhaize, …) en maakt:
 - een lijst binnen je budget (standaard max. €50, Claude mikt op €45 of minder), met de actie per product;
-- een **weekmenu per dag** (maandag t/m zondag: ontbijt, lunch, avond, tussendoor, kcal/eiwit), met wat meer
-  koolhydraten op je gymdagen;
+- een **weekplanning: wanneer eet je wat**. Per dag 4 à 6 eetmomenten met een vast tijdstip en kcal/eiwit/koolhydraten/vet,
+  afgestemd op je doelen: eiwit verdeeld over de dag, op gymdagen een maaltijd vóór en ná de training (rond je
+  gymtijd), minder koolhydraten op rustdagen, en meal prep-momenten (bv. "kook rijst en kip voor ma–wo");
 - elke week iets anders: een wisselend keukenthema en de hoofdproducten/avondmaaltijden van de vorige weken worden vermeden.
 
-Met **Zet alles op mijn boodschappenlijst** komt alles (met prijs, winkel en actie) op je gewone lijst.
+Met **Zet in de app: boodschappen + weekplanning** komt alles op je boodschappenlijst (met prijs, winkel en actie)
+én in je **Weekplanning** (kalender-icoon bij Voeding):
+- op **Vandaag** zie je "Eten vandaag" met je volgende maaltijd in het rood;
+- bij **Voeding** staan de geplande maaltijden klaar onder ontbijt/lunch/avond/tussendoor;
+- tik op het **rondje** als je het gegeten hebt: het komt met kcal en macro's in je voedingsdagboek;
+- zet **Melding bij elke maaltijd** aan en je iPhone laat je weten wanneer je wat moet eten.
 
 **Sleutel instellen (eenmalig):**
 1. Ga naar **platform.claude.com** → maak een account → **API keys** → *Create key* en kopieer hem.

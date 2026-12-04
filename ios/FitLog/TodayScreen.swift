@@ -26,6 +26,8 @@ struct TodayScreen: View {
 
                     todayTrainingCard
 
+                    TodayMealsCard()
+
                     Button { tab = 2 } label: {
                         CalorieSummary(totals: store.totals(Day.today), targets: store.data.profile.targets)
                     }
