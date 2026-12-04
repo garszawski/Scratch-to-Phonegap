@@ -39,6 +39,7 @@ function defaultState() {
     activeWorkout: null,
     templates: structuredCloneSafe(DEFAULT_TEMPLATES),
     customExercises: [],
+    shopping: [], // { id, name, amount, category, foodId, checked }
   };
 }
 
@@ -63,7 +64,7 @@ function migrate(data) {
   const out = { ...base, ...data };
   out.profile = { ...base.profile, ...(data.profile || {}) };
   out.profile.targets = { ...base.profile.targets, ...((data.profile && data.profile.targets) || {}) };
-  for (const k of ['weights', 'measurements', 'recentFoods', 'favFoods', 'foodLog', 'workouts', 'templates', 'customExercises']) {
+  for (const k of ['weights', 'measurements', 'recentFoods', 'favFoods', 'foodLog', 'workouts', 'templates', 'customExercises', 'shopping']) {
     if (!Array.isArray(out[k])) out[k] = base[k];
   }
   for (const k of ['foods', 'water']) {

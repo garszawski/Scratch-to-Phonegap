@@ -20,6 +20,7 @@ const ICONS = {
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   camera: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.5"/>',
   dots: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+  cart: '<path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-4h-11v11h4"/>',
   share: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M6 11v9h12v-9"/>',
   download: '<path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 19.5h14"/>',

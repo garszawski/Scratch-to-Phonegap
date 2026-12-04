@@ -102,8 +102,12 @@ struct FoodScreen: View {
             .navigationTitle("Voeding")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { scanning = true } label: { Image(systemName: "barcode.viewfinder") }
-                        .accessibilityLabel("Scan barcode")
+                    HStack(spacing: 16) {
+                        NavigationLink { ShoppingView() } label: { Image(systemName: "cart") }
+                            .accessibilityLabel("Boodschappenlijst")
+                        Button { scanning = true } label: { Image(systemName: "barcode.viewfinder") }
+                            .accessibilityLabel("Scan barcode")
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom) { WorkoutBar() }
@@ -371,6 +375,7 @@ struct AmountView: View {
     var onDone: () -> Void
     @State private var grams: Double?
     @State private var meal: Meal
+    @State private var addedToList: String? = nil
 
     init(food: Food, meal: Meal, date: String, entry: FoodEntry?, onDone: @escaping () -> Void) {
         self.food = food
@@ -462,6 +467,15 @@ struct AmountView: View {
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
+
+            Section {
+                Button {
+                    addedToList = store.addToShopping(food) ? "Op je boodschappenlijst gezet" : "Staat al op je boodschappenlijst"
+                } label: {
+                    Label(addedToList ?? "Op boodschappenlijst", systemImage: addedToList == nil ? "cart.badge.plus" : "checkmark")
+                }
+            }
+            .listRowBackground(Theme.card)
 
             if let entry = entry {
                 Section {

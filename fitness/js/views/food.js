@@ -8,6 +8,7 @@ import {
 import { BASE_FOODS } from '../data/foods.js';
 import { searchProducts, lookupBarcode } from '../off.js';
 import { startScanner, scanImageFile } from '../scanner.js';
+import { openShopping, addFood as addFoodToShopping } from './shopping.js';
 import { icon, openSheet, toast, meter, ring } from '../ui.js';
 import { esc, uid, todayKey, addDays, fmtDateRelative, fmtDateLong, fmt, num, round1, debounce, sum } from '../util.js';
 
@@ -64,6 +65,7 @@ export function render({ params }) {
 
   return {
     header: `<h1><span class="sub">${esc(fmtDateLong(date))}</span>Voeding</h1>
+      <button class="icon-btn" data-act="shopping" aria-label="Boodschappenlijst">${icon('cart')}</button>
       <button class="icon-btn" data-act="scan" aria-label="Scan barcode">${icon('barcode')}</button>`,
     html: `
       <div class="date-nav">
@@ -133,6 +135,9 @@ export const actions = {
   },
   add(el) {
     openAddFood({ meal: el.dataset.meal, date: viewDate });
+  },
+  shopping() {
+    openShopping();
   },
   scan() {
     openScanner({ meal: defaultMeal(), date: viewDate });
@@ -329,6 +334,7 @@ export function openAmount({ food, meal = defaultMeal(), date = todayKey(), entr
         <div class="segmented">${MEALS.map((m) => `<button data-act="meal" data-meal="${m.key}" aria-pressed="${selMeal === m.key}">${m.label}</button>`).join('')}</div>
       </div>
       <button class="btn primary block" data-act="save" style="margin-top:6px">${entry ? 'Bewaar' : 'Voeg toe'}</button>
+      <button class="btn block" data-act="toShopping" style="margin-top:6px">${icon('cart')} Op boodschappenlijst</button>
       ${entry ? `<button class="btn danger block" data-act="delete" style="margin-top:6px">${icon('trash')} Verwijderen</button>` : ''}
     `,
     inputs: {
@@ -349,6 +355,9 @@ export function openAmount({ food, meal = defaultMeal(), date = todayKey(), entr
       meal(el, _, sheet) {
         selMeal = el.dataset.meal;
         sheet.body.querySelectorAll('[data-act="meal"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.meal === selMeal)));
+      },
+      toShopping() {
+        addFoodToShopping(food);
       },
       fav(_, __, sheet) {
         if (!getFood(food.id)) saveFood(food);

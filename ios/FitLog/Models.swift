@@ -184,6 +184,15 @@ struct Template: Codable, Identifiable, Hashable {
     var exercises: [TemplateExercise] = []
 }
 
+struct ShoppingItem: Codable, Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var name: String
+    var amount: String = ""
+    var category: String = "Overig"
+    var foodId: String? = nil
+    var checked: Bool = false
+}
+
 struct AppData: Codable {
     var version: Int = 1
     var createdAt: Double = Date().timeIntervalSince1970 * 1000
@@ -199,6 +208,7 @@ struct AppData: Codable {
     var activeWorkout: Workout? = nil
     var templates: [Template] = Library.templates
     var customExercises: [Exercise] = []
+    var shopping: [ShoppingItem] = []
 }
 
 // MARK: - Vergevingsgezind decoderen
@@ -372,6 +382,20 @@ extension TemplateExercise {
     }
 }
 
+extension ShoppingItem {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: c.value(.id, UUID().uuidString),
+            name: try c.decode(String.self, forKey: .name),
+            amount: c.value(.amount, ""),
+            category: c.value(.category, "Overig"),
+            foodId: c.opt(.foodId),
+            checked: c.value(.checked, false)
+        )
+    }
+}
+
 extension Template {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -403,5 +427,6 @@ extension AppData {
         activeWorkout = c.opt(.activeWorkout)
         if c.contains(.templates) { templates = c.list(.templates) }
         customExercises = c.list(.customExercises)
+        shopping = c.list(.shopping)
     }
 }

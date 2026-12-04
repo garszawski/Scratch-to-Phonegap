@@ -38,6 +38,15 @@ icoon en ook **offline**. Je hebt **geen Apple Developer-account, geen Mac en ge
 Alle gegevens blijven **op je telefoon** (geen account, geen server). Via *Profiel → Back-up* exporteer
 je een bestand dat je in iCloud Drive/Bestanden kunt bewaren.
 
+## Boodschappenlijst
+
+Bij **Voeding** (winkelwagen-icoon) staat je boodschappenlijst, per afdeling en af te vinken in de winkel.
+- **Snel vullen** met een weekpakket; de hoeveelheden kip, kwark, eieren enz. worden berekend uit je eiwitdoel:
+  *Eiwitrijke week* (zelf koken), *Blok- of examenweek* (snel en makkelijk) of *Budgetweek*.
+- **Wat ik vaak eet**: zet je meest gelogde producten van de afgelopen 2 weken erop.
+- Bij elk product kun je kiezen voor **Op boodschappenlijst**.
+- **Deel** de lijst als tekst, bijvoorbeeld via WhatsApp of Notities.
+
 ## Niveau-systeem (wanneer gaat het gewicht omhoog?)
 
 FitLog gebruikt **dubbele progressie**:
