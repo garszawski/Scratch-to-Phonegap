@@ -158,6 +158,24 @@ struct ShoppingView: View {
             }
             .listRowBackground(Theme.card)
 
+            Section {
+                NavigationLink {
+                    SmartShoppingView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles").font(.title3).foregroundStyle(Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Slimme weeklijst met Claude").font(.body.weight(.semibold)).foregroundStyle(Color.white)
+                            Text("Folders van deze week · max. €\(Fmt.num(SmartListSettings.load().budget)) · elke week anders")
+                                .font(.caption)
+                                .foregroundStyle(Theme.text2)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .listRowBackground(Theme.card)
+
             Section("Snel vullen") {
                 ForEach(Shopping.packs) { pack in
                     Button {
