@@ -28,6 +28,25 @@ Bij **Voeding** (winkelwagen-icoon) staat je boodschappenlijst, per afdeling en 
 - Bij elk product kun je kiezen voor **Op boodschappenlijst**.
 - **Deel** de lijst als tekst, bijvoorbeeld via WhatsApp of Notities.
 
+### Slimme weeklijst met Claude
+
+Bovenaan de boodschappenlijst: **Slimme weeklijst met Claude**. Claude zoekt de folders/promoties van déze week
+bij jouw winkels (Aldi, Lidl, Colruyt, Delhaize, …) en maakt:
+- een lijst binnen je budget (standaard max. €50, Claude mikt op €45 of minder), met de actie per product;
+- een **weekmenu per dag** (maandag t/m zondag: ontbijt, lunch, avond, tussendoor, kcal/eiwit), met wat meer
+  koolhydraten op je gymdagen;
+- elke week iets anders: een wisselend keukenthema en de hoofdproducten/avondmaaltijden van de vorige weken worden vermeden.
+
+Met **Zet alles op mijn boodschappenlijst** komt alles (met prijs, winkel en actie) op je gewone lijst.
+
+**Sleutel instellen (eenmalig):**
+1. Ga naar **platform.claude.com** → maak een account → **API keys** → *Create key* en kopieer hem.
+2. Bij **Billing** zet je er tegoed op (minimum $5). Dat is los van een eventueel Claude-abonnement.
+3. In de app: Slimme weeklijst → helemaal onderaan plakken → **Sleutel bewaren**. Hij staat in de iPhone-sleutelhanger.
+
+**Kosten per lijst** (indicatie, max. 6 zoekopdrachten à $0,01): Opus 5.5 ± €0,25–0,40, Sonnet 5.5 ± €0,12–0,20,
+Haiku 5.5 ± €0,07. Met $5 tegoed: ± 15 weken met Opus, ± 30 met Sonnet, ± 70 met Haiku.
+
 ## Niveau-systeem (wanneer gaat het gewicht omhoog?)
 
 FitLog gebruikt **dubbele progressie**:
