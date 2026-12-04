@@ -6,6 +6,7 @@ import { lineChart } from '../charts.js';
 import { esc, todayKey, addDays, weekStart, fmt, fmtKg, fmtDateLong, fmtDateRelative, fmtDuration, isIOS, isStandalone } from '../util.js';
 import { macroGrid, openAddFood, defaultMeal } from './food.js';
 import { openWeightSheet, trendSeries } from './progress.js';
+import { todaysGymReminder } from '../personalize.js';
 
 const DAY_LETTERS = ['M', 'D', 'W', 'D', 'V', 'Z', 'Z'];
 
@@ -40,12 +41,14 @@ export function render() {
   const weighedToday = weights.some((w) => w.date === date);
 
   const st = streak();
+  const gym = todaysGymReminder();
   const showInstall = isIOS() && !isStandalone() && !localStorage.getItem('fitlog.hideInstall');
 
   return {
     header: `<h1><span class="sub">${esc(fmtDateLong(date))}</span>${greeting()}${p.name ? ', ' + esc(p.name) : ''}</h1>
       ${st ? `<span class="streak" title="Dagen op rij gelogd">${icon('fire')}${st}</span>` : ''}`,
     html: `
+      ${gym ? `<a class="card gym-reminder" href="#/training"><div class="stat-label">Gymdag vandaag · ${esc(gym.time)}</div><b>${esc(gym.title)}</b><p>${esc(gym.body)}</p></a>` : ''}
       ${showInstall ? `
         <div class="card install-tip">
           

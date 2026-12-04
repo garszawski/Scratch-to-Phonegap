@@ -8,6 +8,7 @@ import * as food from './views/food.js';
 import * as progress from './views/progress.js';
 import * as profile from './views/profile.js';
 import { renderWorkoutBar } from './views/training.js';
+import { applyAccent } from './personalize.js';
 
 const VIEWS = { vandaag: today, training, voeding: food, voortgang: progress, profiel: profile };
 
@@ -83,9 +84,7 @@ subscribe(render);
 
 // Thema (auto / licht / donker)
 export function applyTheme() {
-  const t = state.profile.theme;
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;
+  applyAccent(state.profile.accent);
 }
 subscribe(applyTheme);
 applyTheme();

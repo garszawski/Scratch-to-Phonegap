@@ -27,6 +27,10 @@ function defaultState() {
       autoTargets: true,
       targets: { kcal: 2400, p: 125, c: 290, f: 72, waterMl: 2500 },
       onboarded: false,
+      accent: 'red',
+      gymReminders: false,
+      gymDays: [], // 0 = zondag … 6 = zaterdag
+      gymTime: '18:00',
     },
     weights: [], // { date, kg }
     measurements: [], // { date, waist, chest, hips, arm, thigh, bodyFat }

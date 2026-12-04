@@ -4,6 +4,7 @@ import { state, update, currentWeight, setWeight, exportJSON, replaceState, rese
 import { ACTIVITY_LEVELS, GOALS, computeTargets, bmi } from '../nutrition.js';
 import { icon, openSheet, toast, downloadFile } from '../ui.js';
 import { esc, num, fmt, fmtKg, todayKey, isIOS, isStandalone } from '../util.js';
+import { ACCENTS, GYM_DAYS, applyAccent } from '../personalize.js';
 
 export function recalcTargets() {
   if (!state.profile.autoTargets) return;
@@ -45,6 +46,29 @@ export function render() {
           <label class="field"><span>Streefgewicht</span><div class="input-unit"><input class="input" inputmode="decimal" data-change="goalWeightKg" value="${p.goalWeightKg ? String(p.goalWeightKg).replace('.', ',') : ''}" placeholder="optioneel"><em>kg</em></div></label>
         </div>
         <p class="muted small" style="margin:0">BMI: ${fmt(b, 1)} · BMI zegt weinig bij veel spiermassa; kijk vooral naar je trend en taille.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Kleur</h2></div>
+        <div class="row" style="gap:14px;margin-bottom:12px">
+          <img src="icons/logo-${esc(p.accent || 'red')}.png" alt="FitLog-logo" width="64" height="64" style="border-radius:14px">
+          <p class="muted small" style="margin:0">Kies je kleur voor de hele app. In de iPhone-app verandert ook het app-icoon mee.</p>
+        </div>
+        <div class="swatches">
+          ${ACCENTS.map((a) => `<button class="swatch" data-act="accent" data-v="${a.key}" aria-pressed="${(p.accent || 'red') === a.key}" aria-label="${a.name}"><i style="background:${a.hex}"></i><span>${a.name}</span></button>`).join('')}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Gym-herinneringen</h2></div>
+        <div class="segmented" style="margin-bottom:12px">
+          <button data-act="gymReminders" data-v="1" aria-pressed="${!!p.gymReminders}">Aan</button>
+          <button data-act="gymReminders" data-v="0" aria-pressed="${!p.gymReminders}">Uit</button>
+        </div>
+        ${p.gymReminders ? `
+          <div class="gym-days">${GYM_DAYS.map(([l, d]) => `<button data-act="gymDay" data-v="${d}" aria-pressed="${(p.gymDays || []).includes(d)}">${l}</button>`).join('')}</div>
+          <label class="field" style="margin-top:12px"><span>Tijdstip</span><input class="input" type="time" data-change="gymTime" value="${esc(p.gymTime || '18:00')}"></label>
+          <p class="muted small" style="margin:0">Op je gymdagen zie je bovenaan <b>Vandaag</b> een herinnering (elke dag een andere). Echte pushmeldingen op het afgesproken tijdstip werken in de iPhone-app.</p>` : '<p class="muted small" style="margin:0">Kies je gymdagen en krijg een originele herinnering.</p>'}
       </section>
 
       <section class="card">
@@ -125,6 +149,19 @@ function setProfile(field, value, recalc = true) {
 }
 
 export const actions = {
+  accent(el) {
+    applyAccent(el.dataset.v);
+    setProfile('accent', el.dataset.v, false);
+  },
+  gymReminders(el) {
+    setProfile('gymReminders', el.dataset.v === '1', false);
+  },
+  gymDay(el) {
+    const d = Number(el.dataset.v);
+    const days = new Set(state.profile.gymDays || []);
+    if (days.has(d)) days.delete(d); else days.add(d);
+    setProfile('gymDays', [...days], false);
+  },
   sex(el) {
     setProfile('sex', el.dataset.v);
   },
@@ -152,6 +189,9 @@ const intIn = (min, max) => (v) => {
 };
 
 export const inputs = {
+  gymTime(el) {
+    if (/^\d{2}:\d{2}$/.test(el.value)) setProfile('gymTime', el.value, false);
+  },
   name(el) {
     setProfile('name', el.value.trim(), false);
   },

@@ -447,3 +447,17 @@ details.table-view td:first-child, details.table-view th:first-child { text-alig
 .pack-btn { justify-content: space-between; text-align: left; padding: 12px 14px; }
 .pack-btn span b { display: block; font-size: 15.5px; }
 .pack-btn span small { display: block; font-size: 12.5px; color: var(--text-2); font-weight: 400; margin-top: 2px; }
+
+/* kleurkeuze en gymdagen */
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 6px; }
+.swatch { background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; padding: 0; }
+.swatch i { width: 40px; height: 40px; border-radius: 50%; display: block; outline: 3px solid transparent; outline-offset: 3px; }
+.swatch[aria-pressed="true"] i { outline-color: #fff; }
+.swatch[aria-pressed="true"] span { color: var(--text); font-weight: 600; }
+.gym-days { display: flex; gap: 6px; }
+.gym-days button { flex: 1; aspect-ratio: 1; max-width: 44px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text-2); font-weight: 600; }
+.gym-days button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.gym-reminder { display: block; text-decoration: none; color: #fff; background: var(--accent); border: 0; }
+.gym-reminder .stat-label { color: rgba(255, 255, 255, 0.85); }
+.gym-reminder b { display: block; font-size: 19px; margin: 2px 0 4px; }
+.gym-reminder p { margin: 0; font-size: 14.5px; color: rgba(255, 255, 255, 0.92); }
