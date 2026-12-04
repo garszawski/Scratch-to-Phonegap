@@ -60,8 +60,8 @@ jobs:
           name: FitLog-ipa
           path: ${{ runner.temp }}/ipa/FitLog.ipa
 
-      - name: Publiceren als release "ios-latest" (alleen vanaf master)
-        if: github.ref == 'refs/heads/master'
+      - name: Publiceren als release "ios-latest" (directe downloadlink)
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/claude/fitness-tracking-app-nutrition-4lydwe'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
