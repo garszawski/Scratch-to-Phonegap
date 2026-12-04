@@ -44,8 +44,9 @@ Met **Zet alles op mijn boodschappenlijst** komt alles (met prijs, winkel en act
 2. Bij **Billing** zet je er tegoed op (minimum $5). Dat is los van een eventueel Claude-abonnement.
 3. In de app: Slimme weeklijst → helemaal onderaan plakken → **Sleutel bewaren**. Hij staat in de iPhone-sleutelhanger.
 
-**Kosten per lijst** (indicatie, max. 6 zoekopdrachten à $0,01): Opus 5.5 ± €0,25–0,40, Sonnet 5.5 ± €0,12–0,20,
-Haiku 5.5 ± €0,07. Met $5 tegoed: ± 15 weken met Opus, ± 30 met Sonnet, ± 70 met Haiku.
+**Kosten per lijst** (indicatie, max. 6 zoekopdrachten à $0,01): standaard **Haiku 5.5 ± €0,07** (goedkoopst),
+Sonnet 5.5 ± €0,12–0,20, Opus 5.5 ± €0,25–0,40. Met $5 tegoed: ± 70 weken met Haiku, ± 30 met Sonnet, ± 15 met Opus.
+Het model wissel je onderaan het scherm.
 
 ## Niveau-systeem (wanneer gaat het gewicht omhoog?)
 

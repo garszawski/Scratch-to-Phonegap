@@ -61,7 +61,7 @@ struct ClaudeModelOption: Identifiable, Hashable {
 }
 
 struct SmartListSettings: Codable, Equatable {
-    var model = "claude-opus-5-5"
+    var model = "claude-haiku-5-5"
     var budget: Double = 50
     var stores: [String] = ["Aldi", "Lidl", "Colruyt", "Delhaize"]
     var city = ""
@@ -71,9 +71,9 @@ struct SmartListSettings: Codable, Equatable {
     var wishes = ""
 
     static let models = [
-        ClaudeModelOption(id: "claude-opus-5-5", name: "Claude Opus 5.5 (beste)", cost: "± €0,25–0,40 per lijst"),
-        ClaudeModelOption(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost: "± €0,12–0,20 per lijst"),
         ClaudeModelOption(id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (goedkoopst)", cost: "± €0,07 per lijst"),
+        ClaudeModelOption(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost: "± €0,12–0,20 per lijst"),
+        ClaudeModelOption(id: "claude-opus-5-5", name: "Claude Opus 5.5 (slimst)", cost: "± €0,25–0,40 per lijst"),
     ]
     static let allStores = ["Aldi", "Lidl", "Colruyt", "Delhaize", "Albert Heijn", "Carrefour", "Jumbo", "Okay"]
     static let themes = ["Verras me", "Aziatisch", "Mexicaans", "Italiaans", "Midden-Oosten", "Belgisch/Hollands", "Indiaas", "Grieks"]
