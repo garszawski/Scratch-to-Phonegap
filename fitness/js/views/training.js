@@ -201,7 +201,7 @@ function renderOverview() {
   const tplHtml = templates.length
     ? templates.map((t) => `
       <li class="list-item">
-        <div class="thumb">📋</div>
+        
         <div class="main">
           <div class="title">${esc(t.name)}</div>
           <div class="meta">${esc(t.exercises.map((e) => getExercise(e.exId).name).join(', ') || 'Nog geen oefeningen')}</div>
@@ -217,13 +217,13 @@ function renderOverview() {
         return `
         <button class="list-item" data-act="openWorkout" data-id="${esc(h.id)}">
           <div class="main">
-            <div class="title">${esc(h.name)} ${prs ? `<span class="badge pr">🏆 ${prs} PR</span>` : ''}</div>
+            <div class="title">${esc(h.name)} ${prs ? `<span class="badge pr">${icon('trophy')}${prs} PR</span>` : ''}</div>
             <div class="meta">${esc(fmtDateRelative(h.date))} · ${fmtDuration(h.end - h.start)} · ${workoutSetCount(h)} sets</div>
           </div>
           <div class="end">${fmtCompact(workoutVolume(h))} kg<small>volume</small></div>
         </button>`;
       }).join('')
-    : `<div class="empty"><span class="big">🏋️</span>Nog geen trainingen. Start met een schema of een lege training.</div>`;
+    : `<div class="empty">Nog geen trainingen. Start met een schema of een lege training.</div>`;
 
   return {
     header: `<h1><span class="sub">Sterker worden, set voor set</span>Training</h1>`,
@@ -256,7 +256,7 @@ function renderActive() {
       <label class="field" style="margin-top:6px"><span>Naam van de training</span>
         <input class="input" data-input="workoutName" value="${esc(w.name)}" maxlength="60" enterkeyhint="done">
       </label>
-      ${cards || `<div class="empty"><span class="big">➕</span>Voeg je eerste oefening toe.</div>`}
+      ${cards || `<div class="empty">Voeg je eerste oefening toe.</div>`}
       <button class="btn block" data-act="addExercise" style="margin:6px 0 12px">${icon('plus')} Oefening toevoegen</button>
       <label class="field"><span>Notitie</span>
         <textarea class="input" rows="2" data-input="workoutNote" placeholder="Hoe ging het?">${esc(w.note || '')}</textarea>
@@ -292,7 +292,7 @@ function exerciseCard(ex, ei, w) {
         <h2>${esc(info.name)}</h2>
         <button class="icon-btn" data-act="exerciseMenu" data-ex="${ei}" aria-label="Opties voor ${esc(info.name)}">${icon('dots')}</button>
       </div>
-      ${sug ? `<div class="ex-note">💡 ${esc(sug.text)}</div>` : ex.target ? `<div class="ex-note">Doel: ${ex.sets.length} × ${ex.target}${info.type === 'time' ? ' sec' : ''}</div>` : ''}
+      ${sug ? `<div class="ex-note">${icon('up')}${esc(sug.text)}</div>` : ex.target ? `<div class="ex-note">Doel: ${ex.sets.length} × ${ex.target}${info.type === 'time' ? ' sec' : ''}</div>` : ''}
       <table class="sets">
         <thead><tr><th>Set</th><th>Vorige</th>${cols.map((c) => `<th>${c.label}</th>`).join('')}<th>✓</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -648,7 +648,7 @@ function workoutDetail(w, justFinished = false) {
   if (!w) return;
   const prs = w.prs || [];
   openSheet({
-    title: justFinished ? 'Goed gedaan! 💪' : w.name,
+    title: justFinished ? 'Goed gedaan!' : w.name,
     full: true,
     body: () => `
       ${justFinished ? `<p class="muted" style="margin-top:0;text-align:center">${esc(w.name)} is opgeslagen.</p>` : `<p class="muted" style="margin-top:0">${esc(fmtDateRelative(w.date))}</p>`}
@@ -658,7 +658,7 @@ function workoutDetail(w, justFinished = false) {
         <div class="card"><div class="stat-label">Sets</div><div class="stat-value">${workoutSetCount(w)}</div></div>
         <div class="card"><div class="stat-label">Records</div><div class="stat-value">${prs.length}</div></div>
       </div>
-      ${prs.length ? `<div class="card"><div class="card-head"><h2>🏆 Nieuwe records</h2></div><ul class="list">${prs.map((p) => `
+      ${prs.length ? `<div class="card"><div class="card-head"><h2>Nieuwe records</h2></div><ul class="list">${prs.map((p) => `
         <li class="list-item"><div class="main"><div class="title">${esc(getExercise(p.exId).name)}</div><div class="meta">${esc(p.kind)}</div></div><div class="end">${esc(p.label)}</div></li>`).join('')}</ul></div>` : ''}
       ${w.exercises.map((e) => {
         const info = getExercise(e.exId);

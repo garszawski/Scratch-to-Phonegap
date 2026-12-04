@@ -4,6 +4,7 @@ import { esc } from './util.js';
 
 const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   left: '<path d="m15 5-7 7 7 7"/>',
   right: '<path d="m9 5 7 7-7 7"/>',

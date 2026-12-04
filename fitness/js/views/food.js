@@ -48,7 +48,7 @@ export function render({ params }) {
     return `
       <section class="card meal">
         <div class="card-head">
-          <h2>${m.emoji} ${m.label}</h2>
+          <h2>${m.label}</h2>
           <span class="kcal tnum">${kcal ? fmt(kcal) + ' kcal' : ''}</span>
         </div>
         ${list.length ? `<ul class="list">${list.map(entryRow).join('')}</ul>` : ''}
@@ -87,7 +87,7 @@ export function render({ params }) {
       ${mealCards}
 
       <section class="card">
-        <div class="card-head"><h2>💧 Water</h2><span class="kcal tnum muted">${fmt(water)} / ${fmt(t.waterMl)} ml</span></div>
+        <div class="card-head"><h2>Water</h2><span class="kcal tnum muted">${fmt(water)} / ${fmt(t.waterMl)} ml</span></div>
         <div class="water-cups" aria-hidden="true">${Array.from({ length: cups }, (_, i) => `<span class="cup ${i < fullCups ? 'full' : ''}"></span>`).join('')}</div>
         <div class="btn-row">
           <button class="btn sm" data-act="water" data-ml="-250" ${water <= 0 ? 'disabled' : ''}>− 250 ml</button>
@@ -175,7 +175,7 @@ export function openAddFood({ meal = defaultMeal(), date = todayKey() } = {}) {
     return `<button class="list-item" data-act="pick" data-id="${esc(f.id)}">
       <div class="thumb">${thumb}</div>
       <div class="main"><div class="title">${esc(f.name)}</div><div class="meta">${f.brand ? esc(f.brand) + ' · ' : ''}${esc(per)}</div></div>
-      ${state.favFoods.includes(f.id) ? '<span aria-label="favoriet">⭐</span>' : ''}
+      ${state.favFoods.includes(f.id) ? `<span class="fav-star" aria-label="favoriet">${icon('star')}</span>` : ''}
     </button>`;
   };
 
@@ -188,7 +188,7 @@ export function openAddFood({ meal = defaultMeal(), date = todayKey() } = {}) {
       if (tab === 'eigen') items = Object.values(state.foods).filter((f) => f.source === 'custom');
       if (tab === 'basis') items = BASE_FOODS;
       if (!items.length) {
-        const msg = { recent: 'Nog niets toegevoegd.', fav: 'Tik op ⭐ bij een product om het als favoriet te bewaren.', eigen: 'Nog geen eigen producten.', basis: '' }[tab];
+        const msg = { recent: 'Nog niets toegevoegd.', fav: 'Tik op de ster bij een product om het als favoriet te bewaren.', eigen: 'Nog geen eigen producten.', basis: '' }[tab];
         return `<div class="empty">${msg}</div>`;
       }
       return items.map(foodRow).join('');
@@ -318,7 +318,7 @@ export function openAmount({ food, meal = defaultMeal(), date = todayKey(), entr
           <div style="font-weight:650;font-size:17px">${esc(food.name)}</div>
           <div class="muted small">${food.brand ? esc(food.brand) + ' · ' : ''}${fmt(food.per100.kcal)} kcal per 100 g</div>
         </div>
-        <button class="icon-btn" data-act="fav" aria-pressed="${state.favFoods.includes(food.id)}" aria-label="Favoriet">${state.favFoods.includes(food.id) ? '⭐' : icon('star')}</button>
+        <button class="icon-btn" data-act="fav" aria-pressed="${state.favFoods.includes(food.id)}" aria-label="Favoriet">${icon('star')}</button>
       </div>
       <label class="field"><span>Hoeveelheid</span>
         <div class="input-unit"><input class="input" inputmode="decimal" data-input="grams" value="${String(grams).replace('.', ',')}" enterkeyhint="done"><em>gram</em></div>

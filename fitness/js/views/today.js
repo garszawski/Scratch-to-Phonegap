@@ -44,11 +44,11 @@ export function render() {
 
   return {
     header: `<h1><span class="sub">${esc(fmtDateLong(date))}</span>${greeting()}${p.name ? ', ' + esc(p.name) : ''}</h1>
-      ${st ? `<span class="badge" style="font-size:13px;padding:5px 10px" title="Dagen op rij gelogd">🔥 ${st}</span>` : ''}`,
+      ${st ? `<span class="streak" title="Dagen op rij gelogd">${icon('fire')}${st}</span>` : ''}`,
     html: `
       ${showInstall ? `
         <div class="card install-tip">
-          <div style="font-size:28px">📲</div>
+          
           <div style="flex:1"><b>Zet FitLog op je beginscherm</b>
             <p>Tik in Safari op <svg class="share-ico" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M6 11v9h12v-9"/></svg> <b>Deel</b> en kies <b>Zet op beginscherm</b>. Dan werkt de app schermvullend en offline.</p>
           </div>
@@ -99,7 +99,7 @@ export function render() {
           <div class="small ${change == null ? 'muted' : ''}" style="margin-top:4px">${change == null ? (weighedToday ? 'Vandaag gewogen' : 'Tik om te wegen') : `<span class="${changeClass(change, p.goal)}">${change > 0 ? '+' : ''}${fmtKg(change)} kg</span> <span class="muted">30 dagen</span>`}</div>
         </button>
         <button class="card" data-act="water" style="text-align:left;font:inherit;color:inherit">
-          <div class="stat-label">💧 Water</div>
+          <div class="stat-label">Water</div>
           <div class="stat-value">${fmt(water / 1000, 1)}<small>/ ${fmt(t.waterMl / 1000, 1)} L</small></div>
           <div class="small muted" style="margin-top:4px">Tik: + 1 glas</div>
         </button>

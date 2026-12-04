@@ -71,7 +71,7 @@ export function render() {
             <li class="list-item"><div class="main"><div class="title"><i class="key p" style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px"></i>Eiwit</div><div class="meta">${p.goal.startsWith('lose') ? '2,0' : '1,6'} g per kg lichaamsgewicht</div></div><div class="end tnum">${fmt(t.p)} g</div></li>
             <li class="list-item"><div class="main"><div class="title"><i class="key f" style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px"></i>Vet</div><div class="meta">27 % van je calorieën</div></div><div class="end tnum">${fmt(t.f)} g</div></li>
             <li class="list-item"><div class="main"><div class="title"><i class="key c" style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px"></i>Koolhydraten</div><div class="meta">de rest</div></div><div class="end tnum">${fmt(t.c)} g</div></li>
-            <li class="list-item"><div class="main"><div class="title">💧 Water</div><div class="meta">± 35 ml per kg</div></div><div class="end tnum">${fmt(t.waterMl)} ml</div></li>
+            <li class="list-item"><div class="main"><div class="title">Water</div><div class="meta">± 35 ml per kg</div></div><div class="end tnum">${fmt(t.waterMl)} ml</div></li>
           </ul>
           <p class="muted small" style="margin:6px 0 0">Dit is een schatting. Houd 2–3 weken je gewichtstrend in de gaten: gaat het te snel of te langzaam, pas dan je doel of activiteitsniveau aan.</p>`
         : `
@@ -85,12 +85,7 @@ export function render() {
           <p class="muted small" style="margin:0">Macro's tellen op tot ${fmt(t.p * 4 + t.c * 4 + t.f * 9)} kcal.</p>`}
       </section>
 
-      <section class="card">
-        <div class="card-head"><h2>Weergave</h2></div>
-        <div class="segmented">
-          ${[['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']].map(([k, l]) => `<button data-act="theme" data-v="${k}" aria-pressed="${p.theme === k}">${l}</button>`).join('')}
-        </div>
-      </section>
+      
 
       <section class="card">
         <div class="card-head"><h2>Back-up</h2></div>
@@ -104,7 +99,7 @@ export function render() {
 
       <section class="card">
         <div class="card-head"><h2>Over de app</h2></div>
-        <p class="small muted" style="margin-top:0">${isStandalone() ? '✅ Je gebruikt FitLog als app vanaf je beginscherm.' : isIOS() ? '📲 Tip: tik in Safari op Deel → <b>Zet op beginscherm</b> om FitLog als app te gebruiken.' : '📲 Installeer FitLog via het menu van je browser (“App installeren” / “Toevoegen aan startscherm”).'}</p>
+        <p class="small muted" style="margin-top:0">${isStandalone() ? 'Je gebruikt FitLog als app vanaf je beginscherm.' : isIOS() ? 'Tip: tik in Safari op Deel → <b>Zet op beginscherm</b> om FitLog als app te gebruiken.' : 'Installeer FitLog via het menu van je browser (“App installeren” / “Toevoegen aan startscherm”).'}</p>
         <p class="small muted">Productinformatie: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, beschikbaar onder de Open Database License. Barcodescanner: ZXing (open source).</p>
         <p class="small muted">FitLog geeft algemene richtlijnen en is geen medisch advies.</p>
         <button class="btn danger block" data-act="reset">${icon('trash')} Alle gegevens wissen</button>
@@ -231,7 +226,7 @@ export function openOnboarding() {
   const p = state.profile;
   const draft = { sex: p.sex, birthYear: p.birthYear, heightCm: p.heightCm, weightKg: currentWeight(), activity: p.activity, goal: p.goal };
   openSheet({
-    title: 'Welkom bij FitLog 👋',
+    title: 'Welkom bij FitLog',
     full: true,
     left: { label: 'Later', act: 'later' },
     right: { label: 'Start', act: 'submit' },

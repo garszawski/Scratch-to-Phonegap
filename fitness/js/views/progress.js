@@ -164,7 +164,7 @@ function renderOverview() {
             <div class="main"><div class="title">${esc(info.name)}</div><div class="meta">${n}× gedaan</div></div>
             <div class="end tnum">${best}<small>${sub}</small></div>
           </a>`;
-        }).join('') : `<div class="empty"><span class="big">📈</span>Rond een training af om je krachtprogressie te zien.</div>`}
+        }).join('') : `<div class="empty">Rond een training af om je krachtprogressie te zien.</div>`}
       </div>
 
       <div class="section-title">Lichaamsmaten</div>
