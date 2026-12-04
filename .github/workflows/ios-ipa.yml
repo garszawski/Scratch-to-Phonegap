@@ -36,6 +36,17 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
+      - name: "Controle: bouwen voor de iOS-simulator"
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/sim" \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: IPA maken
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
