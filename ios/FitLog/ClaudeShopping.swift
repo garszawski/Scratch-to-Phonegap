@@ -99,6 +99,19 @@ struct SmartItem: Codable, Identifiable, Hashable {
     var category: String
 }
 
+/// Eén dag uit het weekmenu.
+struct SmartDay: Codable, Identifiable, Hashable {
+    var id = UUID().uuidString
+    var day: String
+    var breakfast: String
+    var lunch: String
+    var dinner: String
+    var snack: String
+    var kcal: Double
+    var proteinG: Double
+    var howTo: String
+}
+
 struct SmartPlan: Codable, Identifiable {
     var id = UUID().uuidString
     var created = Date()
@@ -106,7 +119,7 @@ struct SmartPlan: Codable, Identifiable {
     var theme: String
     var totalEur: Double
     var items: [SmartItem]
-    var meals: [String]
+    var days: [SmartDay]
     var tips: String
     var model: String
     var searches: Int
@@ -148,6 +161,9 @@ enum ClaudeError: LocalizedError {
 enum ClaudeShopping {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let categories = Shopping.categories
+    /// Index = Calendar-weekdag − 1 (0 = zondag), zoals profile.gymDays.
+    static let weekdayNames = ["Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag"]
+    static let dayNames = ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"]
 
     private static func field(_ type: String, _ description: String) -> [String: Any] {
         ["type": type, "description": description]
@@ -170,21 +186,36 @@ enum ClaudeShopping {
             "properties": itemProps,
         ]
         let itemsArray: [String: Any] = ["type": "array", "items": item]
-        let stringItem: [String: Any] = ["type": "string"]
-        var meals = field("array", "5 à 7 korte maaltijdideeën met deze producten")
-        meals["items"] = stringItem
+        var dayProps: [String: Any] = [:]
+        let dayEnum: [String: Any] = ["type": "string", "enum": dayNames]
+        dayProps["day"] = dayEnum
+        dayProps["breakfast"] = field("string", "Ontbijt, kort (bv. 'Skyr met havermout en banaan')")
+        dayProps["lunch"] = field("string", "Lunch, kort")
+        dayProps["dinner"] = field("string", "Avondeten, kort")
+        dayProps["snack"] = field("string", "Tussendoortje, kort")
+        dayProps["kcal"] = field("number", "Totaal kcal van de dag (schatting)")
+        dayProps["protein_g"] = field("number", "Totaal gram eiwit van de dag (schatting)")
+        dayProps["how_to"] = field("string", "Hoe maak je het avondeten: 1 à 2 korte zinnen")
+        let day: [String: Any] = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["day", "breakfast", "lunch", "dinner", "snack", "kcal", "protein_g", "how_to"],
+            "properties": dayProps,
+        ]
+        var days = field("array", "Weekmenu: precies 7 dagen, maandag tot en met zondag, met de producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
+        days["items"] = day
 
         var props: [String: Any] = [:]
         props["week_label"] = field("string", "Bv. 'Week van 8 december'")
         props["total_eur"] = field("number", "Totaalprijs in euro")
         props["items"] = itemsArray
-        props["meals"] = meals
+        props["days"] = days
         props["tips"] = field("string", "1–2 zinnen met de beste deals of bespaartips")
 
         let schema: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
-            "required": ["week_label", "total_eur", "items", "meals", "tips"],
+            "required": ["week_label", "total_eur", "items", "days", "tips"],
             "properties": props,
         ]
         return [
@@ -195,26 +226,32 @@ enum ClaudeShopping {
         ]
     }
 
-    private static func prompt(_ s: SmartListSettings, profile: Profile, theme: String, recent: [String]) -> String {
+    private static func prompt(_ s: SmartListSettings, profile: Profile, theme: String, recent: [String], dinners: [String]) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nl_BE")
         f.dateFormat = "EEEE d MMMM yyyy"
         let place = s.city.trimmingCharacters(in: .whitespaces).isEmpty ? (s.country == "NL" ? "Nederland" : "België") : "\(s.city), \(s.country == "NL" ? "Nederland" : "België")"
         let target = max(10, s.budget - 5)
+        let gym = profile.gymDays.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.compactMap { weekdayNames.indices.contains($0) ? weekdayNames[$0].lowercased() : nil }
+        let training = gym.isEmpty ? "4× per week" : "trainingsdagen: \(gym.joined(separator: ", "))"
         var lines = [
-            "Vandaag is het \(f.string(from: Date())). Ik woon in \(place) en doe aan krachttraining (4× per week).",
-            "Maak mijn boodschappenlijst voor de komende 7 dagen, voor 1 persoon.",
+            "Vandaag is het \(f.string(from: Date())). Ik woon in \(place) en doe aan krachttraining (\(training)).",
+            "Maak mijn boodschappenlijst voor de komende 7 dagen, voor 1 persoon, plus een weekmenu per dag (maandag t/m zondag): ontbijt, lunch, avondeten en een tussendoortje.",
             "",
             "Zoek eerst de folders/promoties van DEZE week bij: \(s.stores.joined(separator: ", ")). Bouw de lijst zoveel mogelijk rond die acties.",
             "Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder. Het totaal mag het maximum nooit overschrijden.",
             "Voeding per dag: ± \(Fmt.num(profile.targets.kcal)) kcal en minstens \(Fmt.num(profile.targets.p)) g eiwit. Goedkope eiwitbronnen zijn welkom.",
-            "Thema van de week: \(theme) – laat een paar maaltijden in die keuken vallen.",
+            "Thema van de week: \(theme) – laat een paar avondmaaltijden in die keuken vallen.",
+            "Weekmenu: gebruik alleen wat op de lijst staat. Restjes hergebruiken mag (bv. 2 avonden hetzelfde) om binnen budget te blijven.\(gym.isEmpty ? "" : " Geef op trainingsdagen iets meer koolhydraten rond de training.")",
         ]
         if s.exam {
             lines.append("Het is blok-/examenweek: alles moet snel en makkelijk zijn (max. 10 minuten bereiding), denk aan meal prep, diepvries en kant-en-klare basisproducten.")
         }
         if !recent.isEmpty {
             lines.append("Zorg voor variatie: deze hoofdproducten had ik de afgelopen weken al, kies waar het kan iets anders: \(recent.joined(separator: ", ")).")
+        }
+        if !dinners.isEmpty {
+            lines.append("Deze avondmaaltijden had ik recent al, herhaal ze niet: \(dinners.joined(separator: "; ")).")
         }
         let wishes = s.wishes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !wishes.isEmpty { lines.append("Mijn wensen: \(wishes)") }
@@ -231,6 +268,7 @@ enum ClaudeShopping {
         let recent = Array(Set(history.flatMap { plan in
             plan.items.filter { $0.category == "Vlees, vis & eiwit" || $0.category == "Groente & fruit" }.map { $0.name }
         })).sorted().prefix(25)
+        let dinners = Array(Set(history.prefix(2).flatMap { $0.days.map { $0.dinner } }.filter { !$0.isEmpty })).sorted().prefix(14)
 
         var search: [String: Any] = [
             "type": "web_search_20260318",
@@ -247,7 +285,7 @@ enum ClaudeShopping {
         search["user_location"] = location
 
         var messages: [[String: Any]] = [
-            ["role": "user", "content": prompt(s, profile: profile, theme: theme, recent: Array(recent))],
+            ["role": "user", "content": prompt(s, profile: profile, theme: theme, recent: Array(recent), dinners: Array(dinners))],
         ]
         let useFallbacks = s.model != "claude-haiku-5-5" // Haiku heeft geen server-side fallback
         var container: String? = nil
@@ -327,13 +365,26 @@ enum ClaudeShopping {
                 category: (i["category"] as? String).flatMap { categories.contains($0) ? $0 : nil } ?? "Overig"
             )
         }
+        let rawDays = input["days"] as? [[String: Any]] ?? []
+        let days = rawDays.map { d in
+            SmartDay(
+                day: d["day"] as? String ?? "",
+                breakfast: d["breakfast"] as? String ?? "",
+                lunch: d["lunch"] as? String ?? "",
+                dinner: d["dinner"] as? String ?? "",
+                snack: d["snack"] as? String ?? "",
+                kcal: number(d["kcal"]),
+                proteinG: number(d["protein_g"]),
+                howTo: d["how_to"] as? String ?? ""
+            )
+        }
         let total = items.reduce(0) { $0 + $1.priceEur }
         return SmartPlan(
             weekLabel: input["week_label"] as? String ?? "Deze week",
             theme: theme,
             totalEur: total > 0 ? total : number(input["total_eur"]),
             items: items,
-            meals: input["meals"] as? [String] ?? [],
+            days: days,
             tips: input["tips"] as? String ?? "",
             model: model,
             searches: searches
@@ -504,6 +555,13 @@ struct SmartShoppingView: View {
         }
         .listRowBackground(Theme.card)
 
+        if !plan.days.isEmpty {
+            Section("Weekmenu") {
+                ForEach(plan.days) { d in dayRow(d) }
+            }
+            .listRowBackground(Theme.card)
+        }
+
         ForEach(Shopping.categories, id: \.self) { cat in
             let items = plan.items.filter { $0.category == cat }
             if !items.isEmpty {
@@ -529,12 +587,55 @@ struct SmartShoppingView: View {
                 .listRowBackground(Theme.card)
             }
         }
+    }
 
-        if !plan.meals.isEmpty {
-            Section("Maaltijdideeën") {
-                ForEach(plan.meals, id: \.self) { Text($0) }
+    private var todayName: String {
+        ClaudeShopping.weekdayNames[Calendar.current.component(.weekday, from: Date()) - 1]
+    }
+
+    private var gymDayNames: Set<String> {
+        Set(store.data.profile.gymDays.compactMap { ClaudeShopping.weekdayNames.indices.contains($0) ? ClaudeShopping.weekdayNames[$0] : nil })
+    }
+
+    private func dayRow(_ d: SmartDay) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(d.day).font(.headline)
+                if d.day == todayName {
+                    Text("VANDAAG")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Theme.red, in: Capsule())
+                }
+                if gymDayNames.contains(d.day) {
+                    Image(systemName: "dumbbell.fill").font(.caption).foregroundStyle(Theme.red)
+                }
+                Spacer()
+                Text("\(Fmt.num(d.kcal)) kcal · \(Fmt.num(d.proteinG)) g eiwit")
+                    .font(.caption)
+                    .foregroundStyle(Theme.text2)
+                    .monospacedDigit()
             }
-            .listRowBackground(Theme.card)
+            mealLine("sunrise.fill", d.breakfast)
+            mealLine("sun.max.fill", d.lunch)
+            mealLine("moon.stars.fill", d.dinner)
+            mealLine("carrot.fill", d.snack)
+            if !d.howTo.isEmpty {
+                Text(d.howTo).font(.caption).foregroundStyle(Theme.text2)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func mealLine(_ icon: String, _ text: String) -> some View {
+        if !text.isEmpty {
+            Label {
+                Text(text).font(.subheadline)
+            } icon: {
+                Image(systemName: icon).font(.caption).foregroundStyle(Theme.text2)
+            }
         }
     }
 
