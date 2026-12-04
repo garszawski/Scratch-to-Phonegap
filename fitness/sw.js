@@ -3,7 +3,7 @@
 // op de achtergrond de nieuwste versie op (zichtbaar bij de volgende keer openen).
 // Pas je bestanden aan? Verhoog dan VERSION zodat oude caches worden opgeruimd.
 
-const VERSION = 'fitlog-v2';
+const VERSION = 'fitlog-v3';
 const PRECACHE = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const PRECACHE = [
   './js/ui.js',
   './js/charts.js',
   './js/nutrition.js',
+  './js/progression.js',
   './js/off.js',
   './js/scanner.js',
   './js/data/exercises.js',

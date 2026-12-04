@@ -5,6 +5,7 @@ import { lineChart, barChart } from '../charts.js';
 import { icon, openSheet, toast } from '../ui.js';
 import { esc, todayKey, addDays, weekStart, daysBetween, fmt, fmtKg, fmtCompact, fmtDateShort, fmtDateRelative, num, sum, round1 } from '../util.js';
 import { describeSet } from './training.js';
+import { advice, adviceHtml } from '../progression.js';
 import { muscleEmoji } from '../data/exercises.js';
 
 const RANGES = [
@@ -244,11 +245,13 @@ function renderExercise(exId) {
   const points = new Map();
   sessions.forEach((s) => points.set(s.w.date, Math.max(points.get(s.w.date) || 0, metric(s))));
   const b = bestsFor(exId);
+  const next = sessions.length ? advice({ exId, target: null }) : null;
 
   return {
     compact: true,
     header: `<a class="icon-btn" href="#/voortgang" aria-label="Terug">${icon('left')}</a><h1>${esc(info.name)}</h1><span style="width:40px"></span>`,
     html: `
+      ${next ? `<div class="section-title" style="margin-top:6px">Volgende training</div>${adviceHtml(next, esc, icon)}` : ''}
       <section class="card">
         <div class="card-head"><h2>${metricName}</h2></div>
         <div data-chart="ex"></div>

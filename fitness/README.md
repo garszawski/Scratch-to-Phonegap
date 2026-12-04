@@ -38,6 +38,25 @@ icoon en ook **offline**. Je hebt **geen Apple Developer-account, geen Mac en ge
 Alle gegevens blijven **op je telefoon** (geen account, geen server). Via *Profiel → Back-up* exporteer
 je een bestand dat je in iCloud Drive/Bestanden kunt bewaren.
 
+## Niveau-systeem (wanneer gaat het gewicht omhoog?)
+
+FitLog gebruikt **dubbele progressie**:
+
+| Oefening | Herhalingen per set | Stap omhoog |
+|---|---|---|
+| Zware basisoefeningen (squat, deadlift, bankdrukken, overhead press, roeien, leg press, hip thrust) | 6–10 | +5 kg (benen/deadlift) of +2,5 kg |
+| De meeste oefeningen | 8–12 | +2,5 kg (dumbbells +2 kg) |
+| Kleine spieren (curls, triceps, lateral raise, leg curl/extension, kuiten, flyes) | 10–15 | +2,5 kg (dumbbells +2 kg) |
+| Lichaamsgewicht (pull-ups, dips) | tot 12 (push-ups/crunches tot 20) | +2,5 kg extra (dipriem/gewichtsvest) |
+| Tijd (plank) | 60 sec | +10 sec |
+| Oefening uit een schema (bijv. 3 × 8) | precies het doel | zoals hierboven |
+
+- Haal je bij **elke** werkset de bovenkant van het bereik, dan meldt de app meteen
+  **"Niveau gehaald! Volgende keer … kg"**. De volgende training staat het nieuwe gewicht al ingevuld.
+- Lukt dat nog niet: zelfde gewicht en 1 herhaling meer proberen.
+- Zit je **3 trainingen vast** op hetzelfde gewicht zonder meer herhalingen, dan stelt de app voor
+  om ±10 % lichter te gaan en opnieuw op te bouwen.
+
 ---
 
 ## Op je iPhone zetten (zonder Apple Developer-account)

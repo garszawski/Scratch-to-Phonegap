@@ -5,6 +5,7 @@ import {
   workoutVolume, workoutSetCount, saveNow,
 } from '../store.js';
 import { MUSCLES, muscleEmoji } from '../data/exercises.js';
+import { advice, ruleFor, liveLevelMessage, levelUps, adviceHtml } from '../progression.js';
 import { icon, openSheet, toast } from '../ui.js';
 import { esc, uid, todayKey, fmtDateRelative, fmtDuration, fmtClock, fmtKg, fmt, fmtCompact, num, round1 } from '../util.js';
 
@@ -30,33 +31,27 @@ export function describeSet(s, type) {
 const inputVal = (v) => (v == null || Number.isNaN(v) ? '' : String(v).replace('.', ','));
 
 // ---------------------------------------------------------------------
-// Progressive overload: suggestie op basis van de vorige keer
+// Voorbeeldwaarden in lege velden: vorige keer, aangepast aan het niveau-advies
 // ---------------------------------------------------------------------
-function suggestion(ex, workoutStart) {
-  const info = getExercise(ex.exId);
-  if (info.type !== 'weight' || !ex.target) return null;
-  const prev = previousSets(ex.exId, workoutStart).filter((s) => !s.warmup);
-  if (!prev.length) return null;
-  const topKg = Math.max(...prev.map((s) => s.kg || 0));
-  const working = prev.filter((s) => (s.kg || 0) === topKg);
-  if (topKg > 0 && working.every((s) => (s.reps || 0) >= ex.target)) {
-    const step = ['Benen', 'Billen'].includes(info.muscle) || ex.exId === 'deadlift' ? 5 : 2.5;
-    return { kg: round1(topKg + step), text: `Vorige keer haalde je ${ex.target} reps op ${fmtKg(topKg)} kg: probeer ${fmtKg(topKg + step)} kg` };
-  }
-  return null;
-}
-
 function placeholderFor(ex, i, workoutStart) {
   const info = getExercise(ex.exId);
   const prev = previousSets(ex.exId, workoutStart).filter((s) => !s.warmup);
   const p = prev[i] || prev[prev.length - 1] || {};
-  const sug = suggestion(ex, workoutStart);
   const out = { kg: p.kg, reps: p.reps, seconds: p.seconds, minutes: p.minutes, km: p.km };
-  if (ex.target) {
-    if (info.type === 'time') out.seconds = out.seconds ?? ex.target;
-    else if (info.type !== 'cardio') out.reps = sug ? ex.target : out.reps ?? ex.target;
+  const a = advice(ex, workoutStart);
+  if (!a) return out;
+  if (a.kind === 'levelUp' || a.kind === 'deload') {
+    if (a.kg != null) out.kg = a.kg;
+    if (a.reps != null) out.reps = a.reps;
+    if (a.seconds != null) out.seconds = a.seconds;
+  } else if (a.kind === 'start') {
+    if (out.reps == null && a.reps != null) out.reps = a.reps;
+    if (out.seconds == null && a.seconds != null) out.seconds = a.seconds;
+  } else if (info.type === 'weight' || info.type === 'reps') {
+    // Eén herhaling meer dan vorige keer, binnen het bereik.
+    const rule = ruleFor(info, ex.target);
+    out.reps = Math.min(rule.high, Math.max(rule.low, (p.reps ?? rule.low) + 1));
   }
-  if (sug) out.kg = sug.kg;
   return out;
 }
 
@@ -271,7 +266,7 @@ function exerciseCard(ex, ei, w) {
   const info = getExercise(ex.exId);
   const cols = COLS[info.type] || COLS.weight;
   const prev = previousSets(ex.exId, w.start).filter((s) => !s.warmup);
-  const sug = suggestion(ex, w.start);
+  const tip = advice(ex, w.start);
   let workingIndex = 0;
   const rows = ex.sets.map((s, si) => {
     const idx = s.warmup ? -1 : workingIndex++;
@@ -292,7 +287,7 @@ function exerciseCard(ex, ei, w) {
         <h2>${esc(info.name)}</h2>
         <button class="icon-btn" data-act="exerciseMenu" data-ex="${ei}" aria-label="Opties voor ${esc(info.name)}">${icon('dots')}</button>
       </div>
-      ${sug ? `<div class="ex-note">${icon('up')}${esc(sug.text)}</div>` : ex.target ? `<div class="ex-note">Doel: ${ex.sets.length} × ${ex.target}${info.type === 'time' ? ' sec' : ''}</div>` : ''}
+      ${adviceHtml(tip, esc, icon)}
       <table class="sets">
         <thead><tr><th>Set</th><th>Vorige</th>${cols.map((c) => `<th>${c.label}</th>`).join('')}<th>✓</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -403,6 +398,11 @@ export const actions = {
     if (info.type !== 'cardio' && state.profile.restSec > 0) {
       startRest(state.profile.restSec);
       renderWorkoutBar(true);
+    }
+    const levelText = liveLevelMessage(ex);
+    if (levelText) {
+      toast(levelText, { ms: 4000 });
+      if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
     }
   },
   setMenu(el) {
@@ -658,6 +658,8 @@ function workoutDetail(w, justFinished = false) {
         <div class="card"><div class="stat-label">Sets</div><div class="stat-value">${workoutSetCount(w)}</div></div>
         <div class="card"><div class="stat-label">Records</div><div class="stat-value">${prs.length}</div></div>
       </div>
+      ${levelUps(w).length ? `<div class="card level-card"><div class="card-head"><h2>${icon('up')} Niveau gehaald: volgende keer zwaarder</h2></div><ul class="list">${levelUps(w).map((u) => `
+        <li class="list-item"><div class="main"><div class="title">${esc(getExercise(u.exId).name)}</div></div><div class="end">${esc(u.text)}</div></li>`).join('')}</ul></div>` : ''}
       ${prs.length ? `<div class="card"><div class="card-head"><h2>Nieuwe records</h2></div><ul class="list">${prs.map((p) => `
         <li class="list-item"><div class="main"><div class="title">${esc(getExercise(p.exId).name)}</div><div class="meta">${esc(p.kind)}</div></div><div class="end">${esc(p.label)}</div></li>`).join('')}</ul></div>` : ''}
       ${w.exercises.map((e) => {

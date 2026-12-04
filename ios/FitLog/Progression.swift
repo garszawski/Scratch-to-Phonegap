@@ -148,9 +148,12 @@ extension Store {
                               title: "Niveau omhoog: \(Fmt.kg(up.to)) kg extra",
                               detail: "Vorige keer haalde je bij elke set \(Fmt.num(rule.high)) herhalingen. Gebruik een dipriem of gewichtsvest, of kies een zwaardere variant.")
             default:
+                let next = rule.low == rule.high
+                    ? "Doe weer \(Fmt.num(rule.high)) herhalingen per set."
+                    : "Begin nu weer bij \(Fmt.num(rule.low))."
                 return Advice(kind: .levelUp, kg: up.to, reps: rule.low,
                               title: "Niveau omhoog: \(Fmt.kg(up.to)) kg (+\(Fmt.kg(rule.increment)))",
-                              detail: "Vorige keer haalde je bij elke set \(Fmt.num(rule.high)) herhalingen op \(Fmt.kg(up.from)) kg. Begin nu weer bij \(Fmt.num(rule.low)).")
+                              detail: "Vorige keer haalde je bij elke set \(Fmt.num(rule.high)) herhalingen op \(Fmt.kg(up.from)) kg. " + next)
             }
         }
 
