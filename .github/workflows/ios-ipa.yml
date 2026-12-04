@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel-Mac: de Apple Silicon-runners (macos-15) zitten vaak vol.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
