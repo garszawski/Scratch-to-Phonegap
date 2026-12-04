@@ -48,6 +48,11 @@ struct Profile: Codable {
     var autoTargets: Bool = true
     var targets: Targets = Targets()
     var onboarded: Bool = false
+    var accent: String = "red"
+    var gymDays: [Int] = [] // weekdagen: 1 = zondag … 7 = zaterdag
+    var gymHour: Int = 18
+    var gymMinute: Int = 0
+    var gymReminders: Bool = false
 }
 
 struct WeightEntry: Codable, Identifiable, Hashable {
@@ -277,6 +282,11 @@ extension Profile {
         autoTargets = c.value(.autoTargets, autoTargets)
         targets = c.value(.targets, targets)
         onboarded = c.value(.onboarded, onboarded)
+        accent = c.value(.accent, accent)
+        gymDays = c.value(.gymDays, gymDays)
+        gymHour = c.int(.gymHour, gymHour)
+        gymMinute = c.int(.gymMinute, gymMinute)
+        gymReminders = c.value(.gymReminders, gymReminders)
     }
 }
 

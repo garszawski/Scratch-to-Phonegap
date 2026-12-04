@@ -15,7 +15,6 @@ struct FitLogApp: App {
                 .environmentObject(store)
                 .environmentObject(rest)
                 .preferredColorScheme(.dark)
-                .tint(Theme.red)
                 .environment(\.locale, Locale(identifier: "nl_NL"))
         }
     }
@@ -62,11 +61,18 @@ struct RootView: View {
                 .environmentObject(store)
                 .interactiveDismissDisabled()
         }
+        .tint(Theme.red)
         .onAppear {
             if !store.data.profile.onboarded { showOnboarding = true }
+            Accent.current = store.data.profile.accent
+            GymReminders.reschedule(store.data)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { store.save() }
+            if phase == .active {
+                GymReminders.reschedule(store.data)
+            } else {
+                store.save()
+            }
         }
     }
 }

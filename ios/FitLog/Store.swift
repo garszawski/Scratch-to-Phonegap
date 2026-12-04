@@ -394,6 +394,7 @@ final class Store: ObservableObject {
         data.activeWorkout = nil
         showWorkout = false
         save()
+        GymReminders.reschedule(data) // vandaag al getraind: geen herinnering meer
         return w
     }
 

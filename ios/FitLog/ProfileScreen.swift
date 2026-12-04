@@ -125,6 +125,8 @@ struct ProfileScreen: View {
                 }
                 .listRowBackground(Theme.card)
 
+                PersonalizeSections()
+
                 Section {
                     Picker("Doel", selection: field(\.goal)) {
                         ForEach(Nutrition.goals) { g in Text(g.label).tag(g.value) }
@@ -274,11 +276,9 @@ struct OnboardingView: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: "dumbbell.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 64, height: 64)
-                            .background(Theme.red, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        Image("Logo-\(store.data.profile.accent)")
+                            .resizable()
+                            .frame(width: 72, height: 72)
                         Text("Welkom bij FitLog").font(.title2.weight(.bold))
                         Text("Vul een paar gegevens in, dan berekent FitLog je calorie- en eiwitdoel. Alles blijft op je iPhone.")
                             .font(.subheadline)

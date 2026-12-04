@@ -7,7 +7,8 @@ enum Theme {
     static let bg = Color(red: 0.110, green: 0.110, blue: 0.118)     // #1C1C1E
     static let card = Color(red: 0.173, green: 0.173, blue: 0.180)   // #2C2C2E
     static let card2 = Color(red: 0.227, green: 0.227, blue: 0.235)  // #3A3A3C
-    static let red = Color(red: 1.0, green: 0.231, blue: 0.188)      // #FF3B30
+    /// Accentkleur (instelbaar bij Profiel › Kleur; standaard rood #FF3B30).
+    static var red: Color { Accent.color }
     static let text = Color.white
     static let text2 = Color.white.opacity(0.62)
     static let text3 = Color.white.opacity(0.38)
