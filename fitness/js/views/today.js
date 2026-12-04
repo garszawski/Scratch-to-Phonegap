@@ -1,12 +1,14 @@
 // Vandaag: dashboard met calorieën, macro's, water, training van deze week en gewicht.
 
-import { state, update, totalsFor, waterFor, sortedWeights, currentWeight, streak, workoutVolume } from '../store.js';
+import { state, update, totalsFor, waterFor, sortedWeights, currentWeight, streak, workoutVolume, getExercise } from '../store.js';
+import { startTemplateById } from './training.js';
 import { icon, meter, ring } from '../ui.js';
 import { lineChart } from '../charts.js';
 import { esc, todayKey, addDays, weekStart, fmt, fmtKg, fmtDateLong, fmtDateRelative, fmtDuration, isIOS, isStandalone } from '../util.js';
 import { macroGrid, openAddFood, defaultMeal } from './food.js';
 import { openWeightSheet, trendSeries } from './progress.js';
 import { todaysGymReminder } from '../personalize.js';
+import { parseKey } from '../util.js';
 
 const DAY_LETTERS = ['M', 'D', 'W', 'D', 'V', 'Z', 'Z'];
 
@@ -42,6 +44,8 @@ export function render() {
 
   const st = streak();
   const gym = todaysGymReminder();
+  const todayTpl = state.templates.find((t) => t.day === parseKey(date).getDay());
+  const trainedToday = state.workouts.some((x) => x.date === date);
   const showInstall = isIOS() && !isStandalone() && !localStorage.getItem('fitlog.hideInstall');
 
   return {
@@ -49,6 +53,7 @@ export function render() {
       ${st ? `<span class="streak" title="Dagen op rij gelogd">${icon('fire')}${st}</span>` : ''}`,
     html: `
       ${gym ? `<a class="card gym-reminder" href="#/training"><div class="stat-label">Gymdag vandaag · ${esc(gym.time)}</div><b>${esc(gym.title)}</b><p>${esc(gym.body)}</p></a>` : ''}
+      ${todayTpl && !trainedToday && !state.activeWorkout ? `<div class="card row" style="justify-content:space-between"><div><div class="stat-label">Training van vandaag</div><b style="font-size:18px">${esc(todayTpl.name)}</b><div class="muted small">${todayTpl.exercises.filter((e) => !getExercise(e.exId).mobility).length} oefeningen + warming-up</div></div><button class="btn primary sm" data-act="startToday" data-id="${esc(todayTpl.id)}">${icon('play')} Start</button></div>` : ''}
       ${showInstall ? `
         <div class="card install-tip">
           
@@ -143,6 +148,9 @@ function changeClass(delta, goal) {
 }
 
 export const actions = {
+  startToday(el) {
+    startTemplateById(el.dataset.id);
+  },
   addFood() {
     openAddFood({ meal: defaultMeal(), date: todayKey() });
   },

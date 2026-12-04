@@ -4,6 +4,7 @@
 import { EXERCISES, DEFAULT_TEMPLATES } from './data/exercises.js';
 import { BASE_FOODS } from './data/foods.js';
 import { todayKey, addDays, uid, sum, round1 } from './util.js';
+import { importSchema } from './data/myschema.js';
 
 const KEY = 'fitlog.v1';
 const SCHEMA_VERSION = 1;
@@ -54,8 +55,8 @@ function structuredCloneSafe(v) {
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultState();
-    return migrate(JSON.parse(raw));
+    if (!raw) return importSchema(defaultState());
+    return importSchema(migrate(JSON.parse(raw)));
   } catch (err) {
     console.error('Kon gegevens niet laden', err);
     return defaultState();

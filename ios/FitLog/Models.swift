@@ -23,6 +23,7 @@ struct Exercise: Codable, Identifiable, Hashable {
     var muscle: String
     var type: ExerciseType
     var custom: Bool? = nil
+    var mobility: Bool? = nil // warming-up/cooldown: telt niet mee voor het niveau
 }
 
 struct Targets: Codable, Equatable {
@@ -49,7 +50,7 @@ struct Profile: Codable {
     var targets: Targets = Targets()
     var onboarded: Bool = false
     var accent: String = "red"
-    var gymDays: [Int] = [] // weekdagen: 1 = zondag … 7 = zaterdag
+    var gymDays: [Int] = [] // weekdagen: 0 = zondag … 6 = zaterdag (zoals de webapp)
     var gymHour: Int = 18
     var gymMinute: Int = 0
     var gymReminders: Bool = false
@@ -187,6 +188,7 @@ struct Template: Codable, Identifiable, Hashable {
     var id: String = "tpl-" + UUID().uuidString
     var name: String
     var exercises: [TemplateExercise] = []
+    var day: Int? = nil // 0 = zondag … 6 = zaterdag
 }
 
 struct ShoppingItem: Codable, Identifiable, Hashable {
@@ -214,6 +216,7 @@ struct AppData: Codable {
     var templates: [Template] = Library.templates
     var customExercises: [Exercise] = []
     var shopping: [ShoppingItem] = []
+    var imports: [String] = []
 }
 
 // MARK: - Vergevingsgezind decoderen
@@ -412,7 +415,8 @@ extension Template {
         self.init(
             id: c.value(.id, "tpl-" + UUID().uuidString),
             name: c.value(.name, "Schema"),
-            exercises: c.list(.exercises)
+            exercises: c.list(.exercises),
+            day: c.opt(.day)
         )
     }
 }
@@ -438,5 +442,6 @@ extension AppData {
         if c.contains(.templates) { templates = c.list(.templates) }
         customExercises = c.list(.customExercises)
         shopping = c.list(.shopping)
+        imports = c.value(.imports, [])
     }
 }

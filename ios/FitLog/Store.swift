@@ -50,6 +50,7 @@ final class Store: ObservableObject {
         } else {
             data = AppData()
         }
+        MySchema.importIfNeeded(&data)
         // Automatisch opslaan, kort na elke wijziging.
         saveCancellable = $data
             .dropFirst()

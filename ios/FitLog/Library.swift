@@ -9,11 +9,12 @@ struct MeasureDef: Identifiable, Hashable {
 
 /// Vaste inhoud: oefeningen, standaardschema's en basisproducten.
 enum Library {
-    static let muscles = ["Borst", "Rug", "Schouders", "Biceps", "Triceps", "Benen", "Billen", "Buik", "Cardio"]
+    static let muscles = ["Borst", "Rug", "Schouders", "Biceps", "Triceps", "Benen", "Billen", "Buik", "Cardio", "Mobiliteit"]
 
     static func symbol(forMuscle muscle: String) -> String {
         switch muscle {
         case "Cardio": return "figure.run"
+        case "Mobiliteit": return "figure.flexibility"
         case "Buik": return "figure.core.training"
         case "Benen", "Billen": return "figure.strengthtraining.functional"
         default: return "dumbbell.fill"
@@ -82,7 +83,7 @@ enum Library {
         ex("swim", "Zwemmen", "Cardio", .cardio),
         ex("elliptical", "Crosstrainer", "Cardio", .cardio),
         ex("jump-rope", "Touwtjespringen", "Cardio", .time),
-    ]
+    ] + MySchema.exercises
 
     private static func t(_ exId: String, _ sets: Int, _ reps: Double) -> TemplateExercise {
         TemplateExercise(exId: exId, sets: sets, reps: reps)

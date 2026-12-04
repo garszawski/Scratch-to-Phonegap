@@ -461,3 +461,5 @@ details.table-view td:first-child, details.table-view th:first-child { text-alig
 .gym-reminder .stat-label { color: rgba(255, 255, 255, 0.85); }
 .gym-reminder b { display: block; font-size: 19px; margin: 2px 0 4px; }
 .gym-reminder p { margin: 0; font-size: 14.5px; color: rgba(255, 255, 255, 0.92); }
+.workout-bar svg { width: 22px; height: 22px; flex: none; fill: currentColor; stroke: none; }
+.workout-bar > span:last-child { white-space: nowrap; font-weight: 600; font-size: 14px; }

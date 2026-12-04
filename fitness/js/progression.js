@@ -19,6 +19,7 @@ const HIGH_REP_BODYWEIGHT = new Set(['pushup', 'crunch', 'back-ext', 'glute-brid
 
 /** Herhalingsbereik en stapgrootte voor een oefening. */
 export function ruleFor(info, target) {
+  if (info.mobility) return null; // warming-up/cooldown: geen niveau
   const t = target > 0 ? target : null;
   if (info.type === 'weight') {
     const step = LOWER_BODY.has(info.id) ? 5 : DUMBBELLS.has(info.id) ? 2 : 2.5;

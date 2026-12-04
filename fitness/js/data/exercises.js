@@ -4,7 +4,9 @@
 //       'time'    = tijd in seconden (bv. plank)
 //       'cardio'  = minuten + afstand (km)
 
-export const MUSCLES = ['Borst', 'Rug', 'Schouders', 'Biceps', 'Triceps', 'Benen', 'Billen', 'Buik', 'Cardio'];
+import { SCHEMA_EXERCISES } from './myschema.js';
+
+export const MUSCLES = ['Borst', 'Rug', 'Schouders', 'Biceps', 'Triceps', 'Benen', 'Billen', 'Buik', 'Cardio', 'Mobiliteit'];
 
 const MUSCLE_EMOJI = { Borst: '🏋️', Rug: '🏋️', Schouders: '🏋️', Biceps: '💪', Triceps: '💪', Benen: '🦵', Billen: '🦵', Buik: '🔥', Cardio: '🏃' };
 export const muscleEmoji = (muscle) => MUSCLE_EMOJI[muscle] || '🏋️';
@@ -74,6 +76,7 @@ export const EXERCISES = [
   { id: 'swim', name: 'Zwemmen', muscle: 'Cardio', type: 'cardio' },
   { id: 'elliptical', name: 'Crosstrainer', muscle: 'Cardio', type: 'cardio' },
   { id: 'jump-rope', name: 'Touwtjespringen', muscle: 'Cardio', type: 'time' },
+  ...SCHEMA_EXERCISES,
 ];
 
 /** Startschema's die de gebruiker kan aanpassen of verwijderen. */

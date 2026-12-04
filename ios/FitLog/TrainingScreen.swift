@@ -29,7 +29,7 @@ struct TrainingScreen: View {
                 .listRowInsets(EdgeInsets())
 
                 Section("Schema's") {
-                    ForEach(store.data.templates) { template in
+                    ForEach(store.data.templates.sorted { MySchema.order($0.day) < MySchema.order($1.day) }) { template in
                         Button { store.startTemplate(template) } label: {
                             TemplateRow(template: template)
                         }
@@ -95,8 +95,18 @@ struct TemplateRow: View {
                 .foregroundStyle(Color.white)
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(template.name).font(.body.weight(.semibold)).foregroundStyle(Color.white)
-                Text(template.exercises.isEmpty ? "Nog geen oefeningen" : template.exercises.map { store.exercise($0.exId).name }.joined(separator: ", "))
+                HStack(spacing: 6) {
+                    if let day = template.day {
+                        Text(MySchema.dayShort[day % 7])
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.red.opacity(0.25), in: Capsule())
+                    }
+                    Text(template.name).font(.body.weight(.semibold))
+                }
+                .foregroundStyle(Color.white)
+                Text(template.exercises.isEmpty ? "Nog geen oefeningen" : template.exercises.filter { store.exercise($0.exId).mobility != true }.map { store.exercise($0.exId).name }.joined(separator: ", "))
                     .font(.caption)
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)

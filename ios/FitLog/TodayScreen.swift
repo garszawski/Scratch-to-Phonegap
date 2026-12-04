@@ -24,6 +24,8 @@ struct TodayScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
 
+                    todayTrainingCard
+
                     Button { tab = 2 } label: {
                         CalorieSummary(totals: store.totals(Day.today), targets: store.data.profile.targets)
                     }
@@ -71,6 +73,37 @@ struct TodayScreen: View {
             .safeAreaInset(edge: .bottom) { WorkoutBar() }
             .sheet(isPresented: $showAddFood) { AddFoodSheet(meal: Meal.current, date: Day.today) }
             .sheet(isPresented: $showWeight) { WeightSheet() }
+        }
+    }
+
+    // MARK: Training van vandaag (uit je schema)
+
+    @ViewBuilder
+    private var todayTrainingCard: some View {
+        let weekday = Calendar.current.component(.weekday, from: Date()) - 1
+        let trainedToday = store.data.workouts.contains { $0.date == Day.today }
+        if let template = store.data.templates.first(where: { $0.day == weekday }),
+           !trainedToday, store.data.activeWorkout == nil {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Training van vandaag").font(.footnote).foregroundStyle(Theme.text2)
+                    Text(template.name).font(.title3.weight(.bold))
+                    Text("\(template.exercises.filter { store.exercise($0.exId).mobility != true }.count) oefeningen + warming-up")
+                        .font(.caption)
+                        .foregroundStyle(Theme.text2)
+                }
+                Spacer()
+                Button { store.startTemplate(template) } label: {
+                    Label("Start", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .foregroundStyle(Color.white)
+                        .background(Theme.red, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .card()
         }
     }
 

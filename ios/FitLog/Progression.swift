@@ -55,6 +55,7 @@ enum ProgressionRules {
     static let highRepBodyweight: Set<String> = ["pushup", "crunch", "back-ext", "glute-bridge", "russian-twist"]
 
     static func rule(for ex: Exercise, target: Double?) -> Progression? {
+        if ex.mobility == true { return nil }
         switch ex.type {
         case .weight:
             let step: Double = lowerBody.contains(ex.id) ? 5 : (dumbbells.contains(ex.id) ? 2 : 2.5)

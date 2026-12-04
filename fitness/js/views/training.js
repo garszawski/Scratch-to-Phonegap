@@ -6,6 +6,7 @@ import {
 } from '../store.js';
 import { MUSCLES, muscleEmoji } from '../data/exercises.js';
 import { advice, ruleFor, liveLevelMessage, levelUps, adviceHtml } from '../progression.js';
+import { DAY_SHORT } from '../data/myschema.js';
 import { icon, openSheet, toast } from '../ui.js';
 import { esc, uid, todayKey, fmtDateRelative, fmtDuration, fmtClock, fmtKg, fmt, fmtCompact, num, round1 } from '../util.js';
 
@@ -193,13 +194,14 @@ function renderOverview() {
   const history = [...state.workouts].sort((a, b) => b.start - a.start);
   const templates = state.templates;
 
+  const dayOrder = (t) => (t.day == null ? 99 : (t.day + 6) % 7);
   const tplHtml = templates.length
-    ? templates.map((t) => `
+    ? [...templates].sort((a, b) => dayOrder(a) - dayOrder(b)).map((t) => `
       <li class="list-item">
         
         <div class="main">
-          <div class="title">${esc(t.name)}</div>
-          <div class="meta">${esc(t.exercises.map((e) => getExercise(e.exId).name).join(', ') || 'Nog geen oefeningen')}</div>
+          <div class="title">${t.day != null ? `<span class="badge">${DAY_SHORT[t.day]}</span> ` : ''}${esc(t.name)}</div>
+          <div class="meta">${esc(t.exercises.filter((e) => !getExercise(e.exId).mobility).map((e) => getExercise(e.exId).name).join(', ') || 'Nog geen oefeningen')}</div>
         </div>
         <button class="icon-btn" data-act="editTemplate" data-id="${esc(t.id)}" aria-label="Bewerk ${esc(t.name)}">${icon('edit')}</button>
         <button class="btn primary sm" data-act="startTemplate" data-id="${esc(t.id)}" ${w ? 'disabled' : ''}>Start</button>

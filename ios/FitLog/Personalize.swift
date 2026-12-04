@@ -73,7 +73,7 @@ enum GymReminders {
     ]
 
     static let weekdays: [(label: String, weekday: Int)] = [
-        ("M", 2), ("D", 3), ("W", 4), ("D", 5), ("V", 6), ("Z", 7), ("Z", 1),
+        ("M", 1), ("D", 2), ("W", 3), ("D", 4), ("V", 5), ("Z", 6), ("Z", 0),
     ]
 
     static func requestPermission(_ done: @escaping (Bool) -> Void) {
@@ -99,7 +99,7 @@ enum GymReminders {
             var planned = 0
             for offset in 0..<28 {
                 guard let day = cal.date(byAdding: .day, value: offset, to: cal.startOfDay(for: Date())) else { continue }
-                guard profile.gymDays.contains(cal.component(.weekday, from: day)) else { continue }
+                guard profile.gymDays.contains(cal.component(.weekday, from: day) - 1) else { continue }
                 if offset == 0 && trainedToday { continue }
                 var comps = cal.dateComponents([.year, .month, .day], from: day)
                 comps.hour = profile.gymHour
