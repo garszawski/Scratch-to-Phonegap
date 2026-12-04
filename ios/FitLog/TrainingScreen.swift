@@ -186,6 +186,25 @@ struct WorkoutDetailView: View {
                     .card()
                 }
 
+                let levelUps = store.levelUps(workout)
+                if !levelUps.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Niveau gehaald: volgende keer zwaarder", systemImage: "arrow.up.circle.fill")
+                            .font(.headline)
+                        ForEach(levelUps, id: \.self) { up in
+                            HStack {
+                                Text(store.exercise(up.exId).name)
+                                Spacer()
+                                Text(up.text).fontWeight(.semibold).monospacedDigit()
+                            }
+                        }
+                    }
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(Theme.red, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
                 ForEach(workout.exercises) { ex in
                     let info = store.exercise(ex.exId)
                     VStack(alignment: .leading, spacing: 8) {

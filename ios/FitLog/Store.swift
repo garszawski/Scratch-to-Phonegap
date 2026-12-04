@@ -18,11 +18,6 @@ struct Bests {
     var km: Double = 0
 }
 
-struct Suggestion {
-    let kg: Double
-    let text: String
-}
-
 enum SetToggleResult {
     case checked(ExerciseType)
     case unchecked
@@ -308,37 +303,27 @@ final class Store: ObservableObject {
         return ex.sets[..<idx].filter { !$0.warmup }.count
     }
 
-    /// Progressive overload: haalde je vorige keer overal je doel, dan +2,5 kg (benen/deadlift +5 kg).
-    func suggestion(for ex: WorkoutExercise, start: Double) -> Suggestion? {
-        let info = exercise(ex.exId)
-        guard info.type == .weight, let target = ex.target else { return nil }
-        let prev = previousSets(ex.exId, before: start)
-        guard !prev.isEmpty else { return nil }
-        let top = prev.map { $0.kg ?? 0 }.max() ?? 0
-        let working = prev.filter { ($0.kg ?? 0) == top }
-        guard top > 0, working.allSatisfy({ ($0.reps ?? 0) >= target }) else { return nil }
-        let step: Double = (["Benen", "Billen"].contains(info.muscle) || ex.exId == "deadlift") ? 5 : 2.5
-        return Suggestion(kg: top + step, text: "Vorige keer \(Fmt.num(target)) reps op \(Fmt.kg(top)) kg gehaald: probeer \(Fmt.kg(top + step)) kg")
-    }
-
-    /// Grijze voorbeeldwaarden in lege velden (vorige keer, doel of suggestie).
+    /// Grijze voorbeeldwaarden in lege velden: vorige keer, aangepast aan het niveau-advies.
     func placeholder(for ex: WorkoutExercise, workingIndex: Int, start: Double) -> WorkoutSet {
         let info = exercise(ex.exId)
         let prev = previousSets(ex.exId, before: start)
         let p: WorkoutSet = workingIndex < prev.count ? prev[workingIndex] : (prev.last ?? WorkoutSet())
         var out = WorkoutSet(kg: p.kg, reps: p.reps, seconds: p.seconds, minutes: p.minutes, km: p.km)
-        let sug = suggestion(for: ex, start: start)
-        if let target = ex.target {
-            switch info.type {
-            case .time:
-                if out.seconds == nil { out.seconds = target }
-            case .weight, .reps:
-                if sug != nil || out.reps == nil { out.reps = target }
-            case .cardio:
-                break
+        guard let hint = self.advice(for: ex, start: start) else { return out }
+        switch hint.kind {
+        case .levelUp, .deload:
+            if let kg = hint.kg { out.kg = kg }
+            if let reps = hint.reps { out.reps = reps }
+            if let seconds = hint.seconds { out.seconds = seconds }
+        case .start:
+            if out.reps == nil, let reps = hint.reps { out.reps = reps }
+            if out.seconds == nil, let seconds = hint.seconds { out.seconds = seconds }
+        case .keepGoing:
+            // Eén herhaling meer dan vorige keer, binnen het bereik.
+            if (info.type == .weight || info.type == .reps), let range = self.rule(for: ex) {
+                out.reps = min(range.high, max(range.low, (p.reps ?? range.low) + 1))
             }
         }
-        if let sug = sug { out.kg = sug.kg }
         return out
     }
 

@@ -357,8 +357,17 @@ struct ExerciseStatsView: View {
         let points = sessions.map { DayValue(date: $0.workout.startDate, value: metric(info.type, $0.sets)) }
         let b = store.bests(exId)
 
+        let nextStep = store.advice(for: WorkoutExercise(exId: exId), start: .infinity)
+
         ScrollView {
             VStack(spacing: 12) {
+                if let nextStep = nextStep, !sessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Volgende training").font(.footnote).foregroundStyle(Theme.text2)
+                        AdviceBanner(advice: nextStep)
+                    }
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
                     Text(metricName(info.type)).font(.headline)
                     if points.isEmpty {

@@ -48,7 +48,7 @@ struct ActiveWorkoutView: View {
                         .padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .onAppear {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.message = nil }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { self.message = nil }
                         }
                 }
             }
@@ -231,7 +231,7 @@ struct ExerciseCard: View {
     var body: some View {
         let info = store.exercise(exercise.exId)
         let previous = store.previousSets(exercise.exId, before: workoutStart)
-        let suggestion = store.suggestion(for: exercise, start: workoutStart)
+        let advice = store.advice(for: exercise, start: workoutStart)
         let columns = SetColumn.columns(for: info.type)
 
         VStack(alignment: .leading, spacing: 10) {
@@ -253,14 +253,8 @@ struct ExerciseCard: View {
                 }
             }
 
-            if let suggestion = suggestion {
-                Label(suggestion.text, systemImage: "arrow.up.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.text2)
-            } else if let target = exercise.target, info.type != .cardio {
-                Text("Doel: \(exercise.sets.count) × \(Fmt.num(target))\(info.type == .time ? " sec" : "")")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.text2)
+            if let advice = advice {
+                AdviceBanner(advice: advice)
             }
 
             HStack(spacing: 8) {
@@ -386,11 +380,52 @@ struct SetRow: View {
             if t != .cardio && store.data.profile.restSec > 0 {
                 rest.start(store.data.profile.restSec)
             }
+            if let current = store.data.activeWorkout?.exercises.first(where: { $0.id == exercise.id }),
+               let levelText = store.liveLevelMessage(for: current) {
+                message = levelText
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
         case .unchecked:
             break
         case .invalid(let text):
             if !text.isEmpty { message = text }
         }
+    }
+}
+
+// MARK: - Niveau-advies
+
+struct AdviceBanner: View {
+    let advice: Advice
+
+    private var highlighted: Bool { advice.kind == .levelUp }
+
+    private var symbol: String {
+        switch advice.kind {
+        case .levelUp: return "arrow.up.circle.fill"
+        case .deload: return "arrow.down.circle"
+        case .start, .keepGoing: return "target"
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(Color.white)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(advice.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                Text(advice.detail)
+                    .font(.caption)
+                    .foregroundStyle(highlighted ? Color.white.opacity(0.88) : Theme.text2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(highlighted ? Theme.red : Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
