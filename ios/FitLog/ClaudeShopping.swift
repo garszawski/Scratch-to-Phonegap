@@ -356,17 +356,17 @@ enum ClaudeShopping {
         ]
         let itemsArray: [String: Any] = ["type": "array", "items": item]
 
+        // Elk gerecht één keer beschrijven (meals) en per dag inplannen (days): veel korter antwoord.
         var mealProps: [String: Any] = [:]
+        mealProps["id"] = field("string", "Korte code, bv. 'A', 'B', 'C'")
         let slotEnum: [String: Any] = [
             "type": "string",
             "enum": ["ontbijt", "lunch", "diner", "snack"],
-            "description": "Soort eetmoment; snack = tussendoor, ook voor of na de training",
+            "description": "snack = tussendoor, ook voor of na de training",
         ]
         mealProps["slot"] = slotEnum
-        mealProps["time"] = field("string", "Tijdstip HH:MM (24 u)")
-        mealProps["name"] = field("string", "Wat je eet, kort met hoeveelheden, bv. '250 g skyr + 40 g havermout + banaan'")
-        mealProps["note"] = field("string", "'voor de training', 'na de training', 'restje' of lege string")
-        mealProps["how_to"] = field("string", "Bereiding in max. 1 korte zin; lege string als er niets te bereiden valt")
+        mealProps["name"] = field("string", "Kort met hoeveelheden, bv. '250 g skyr + 40 g havermout + banaan'")
+        mealProps["how_to"] = field("string", "Alleen bij avondeten/meal prep: max. 1 korte zin. Anders lege string")
         mealProps["kcal"] = field("number", "kcal")
         mealProps["protein_g"] = field("number", "g eiwit")
         mealProps["carbs_g"] = field("number", "g koolhydraten")
@@ -374,30 +374,43 @@ enum ClaudeShopping {
         let meal: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
-            "required": ["slot", "time", "name", "note", "how_to", "kcal", "protein_g", "carbs_g", "fat_g"],
+            "required": ["id", "slot", "name", "how_to", "kcal", "protein_g", "carbs_g", "fat_g"],
             "properties": mealProps,
         ]
+        var meals = field("array", "Alle verschillende eetmomenten van de week, elk één keer (max. 14). Hergebruik ze in days.")
+        meals["items"] = meal
 
+        var entryProps: [String: Any] = [:]
+        entryProps["time"] = field("string", "HH:MM")
+        entryProps["meal"] = field("string", "id uit meals")
+        entryProps["note"] = field("string", "'voor de training', 'na de training' of lege string")
+        let entry: [String: Any] = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["time", "meal", "note"],
+            "properties": entryProps,
+        ]
         var dayProps: [String: Any] = [:]
         let dateEnum: [String: Any] = ["type": "string", "enum": dates]
         dayProps["date"] = dateEnum
-        dayProps["prep"] = field("string", "Meal prep voor deze dag (1 korte zin) of lege string")
-        let mealsArray: [String: Any] = ["type": "array", "items": meal, "description": "4 à 5 eetmomenten, op volgorde van tijd"]
-        dayProps["meals"] = mealsArray
+        dayProps["prep"] = field("string", "Meal prep (1 korte zin) of lege string")
+        let schedule: [String: Any] = ["type": "array", "items": entry, "description": "4 à 5 eetmomenten op volgorde van tijd"]
+        dayProps["plan"] = schedule
         let day: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
-            "required": ["date", "prep", "meals"],
+            "required": ["date", "prep", "plan"],
             "properties": dayProps,
         ]
-        var days = field("array", "Precies 7 dagen, één per datum, alleen met producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
+        var days = field("array", "Precies 7 dagen, één per datum")
         days["items"] = day
 
         var props: [String: Any] = [:]
-        var required = ["week_label", "total_eur", "items", "days", "tips"]
+        var required = ["week_label", "total_eur", "items", "meals", "days", "tips"]
         props["week_label"] = field("string", "Bv. 'Week van 8 december'")
         props["total_eur"] = field("number", "Totaalprijs in euro")
         props["items"] = itemsArray
+        props["meals"] = meals
         props["days"] = days
         props["tips"] = field("string", "1 zin met de beste deal of bespaartip")
         if includePromos {
@@ -412,7 +425,7 @@ enum ClaudeShopping {
                 "required": ["store", "product", "price_eur", "promo"],
                 "properties": promoProps,
             ]
-            var promos = field("array", "De interessantste folderacties van deze week die je vond (max. 25), zodat ik ze kan onthouden")
+            var promos = field("array", "De interessantste folderacties van deze week die je vond (max. 15, kort), zodat ik ze kan onthouden")
             promos["items"] = promo
             props["promos"] = promos
             required.append("promos")
@@ -472,14 +485,15 @@ enum ClaudeShopping {
             "BOODSCHAPPEN",
             "- Bouw alles zoveel mogelijk rond de folderacties.",
             "- Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder.",
-            "- Hoeveelheden precies genoeg voor de weekplanning. Max. 30 producten.",
+            "- Hoeveelheden precies genoeg voor de weekplanning. Max. 25 producten.",
             "",
             "WEEKPLANNING (optimaal voor spieropbouw)",
             "- Dagdoel: ± \(Fmt.num(t.kcal)) kcal, minstens \(Fmt.num(t.p)) g eiwit, ± \(Fmt.num(t.c)) g koolhydraten, ± \(Fmt.num(t.f)) g vet (±10 %).",
             "- 4 à 5 eetmomenten per dag met een vast tijdstip; 25–45 g eiwit per hoofdmaaltijd.",
             "- Trainingsdagen: 1,5 à 2,5 uur vóór de training koolhydraten + wat eiwit (weinig vet); binnen 1 à 2 uur erna 30–45 g eiwit + koolhydraten. Zet dat in note.",
             "- Rustdagen: iets minder koolhydraten, evenveel eiwit. Eiwitrijk moment voor het slapen is welkom.",
-            "- Meal prep: 1 à 2 kooksessies per week, vermeld in prep. Restjes hergebruiken mag.",
+            "- Meal prep: 1 à 2 kooksessies per week, vermeld in prep. Hetzelfde ontbijt/tussendoortje meerdere dagen en hetzelfde avondeten 2–3 dagen na elkaar is prima (budget en tijd).",
+            "- Beschrijf elk gerecht één keer in meals (max. 14) en plan het in days met zijn id.",
             "- Tijden voor een student: ontbijt ± 7:30–8:30, lunch ± 12:30, avondeten ± 18:30–19:30, tenzij de training iets anders vraagt.",
             "- Thema van de week: \(theme), voor een paar avondmaaltijden.",
         ]
@@ -495,7 +509,7 @@ enum ClaudeShopping {
         let wishes = s.wishes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !wishes.isEmpty { lines.append("- Mijn wensen (gaan voor): \(wishes)") }
         lines.append("")
-        lines.append("Realistische Belgische/Nederlandse prijzen en voedingswaarden. Hou teksten kort. Sla op met save_shopping_plan.")
+        lines.append("Realistische Belgische/Nederlandse prijzen en voedingswaarden. Hou alle teksten kort. Sla op met save_shopping_plan.")
         return lines.joined(separator: "\n")
     }
 
@@ -520,7 +534,7 @@ enum ClaudeShopping {
         let message: [String: Any] = ["role": "user", "content": text]
         var body: [String: Any] = [
             "model": s.model,
-            "max_tokens": 12000,
+            "max_tokens": 32000,
             "output_config": ["effort": "low"],
             "system": system,
             "tools": tools,
@@ -532,6 +546,8 @@ enum ClaudeShopping {
         } else {
             body["tool_choice"] = ["type": "auto"]
         }
+        // Haiku: niet eerst lang nadenken (sneller, en het denkwerk telt mee voor de maximale lengte).
+        if s.model.contains("haiku") { body["thinking"] = ["type": "disabled"] }
         if usesFallbacks(s.model) { body["fallbacks"] = "default" }
         return ClaudeRequest(body: body, dates: dates, theme: theme)
     }
@@ -558,22 +574,30 @@ enum ClaudeShopping {
                 category: (i["category"] as? String).flatMap { categories.contains($0) ? $0 : nil } ?? "Overig"
             )
         }
-        let rawDays = input["days"] as? [[String: Any]] ?? []
         let slots = Set(Meal.allCases.map { $0.rawValue })
+        var library: [String: SmartMeal] = [:]
+        for m in input["meals"] as? [[String: Any]] ?? [] {
+            guard let id = m["id"] as? String else { continue }
+            library[id.trimmingCharacters(in: .whitespaces).lowercased()] = SmartMeal(
+                slot: (m["slot"] as? String).flatMap { slots.contains($0) ? $0 : nil } ?? "snack",
+                time: "12:00",
+                name: m["name"] as? String ?? "Maaltijd",
+                note: "",
+                howTo: m["how_to"] as? String ?? "",
+                kcal: number(m["kcal"]),
+                p: number(m["protein_g"]),
+                c: number(m["carbs_g"]),
+                f: number(m["fat_g"])
+            )
+        }
+        let rawDays = input["days"] as? [[String: Any]] ?? []
         let days = rawDays.map { d -> SmartDay in
-            let rawMeals = d["meals"] as? [[String: Any]] ?? []
-            let meals = rawMeals.map { m in
-                SmartMeal(
-                    slot: (m["slot"] as? String).flatMap { slots.contains($0) ? $0 : nil } ?? "snack",
-                    time: MealTime.normalize(m["time"] as? String ?? "12:00"),
-                    name: m["name"] as? String ?? "Maaltijd",
-                    note: m["note"] as? String ?? "",
-                    howTo: m["how_to"] as? String ?? "",
-                    kcal: number(m["kcal"]),
-                    p: number(m["protein_g"]),
-                    c: number(m["carbs_g"]),
-                    f: number(m["fat_g"])
-                )
+            let entries = d["plan"] as? [[String: Any]] ?? []
+            let meals = entries.compactMap { e -> SmartMeal? in
+                guard let id = e["meal"] as? String, var m = library[id.trimmingCharacters(in: .whitespaces).lowercased()] else { return nil }
+                m.time = MealTime.normalize(e["time"] as? String ?? "12:00")
+                m.note = e["note"] as? String ?? ""
+                return m
             }.sorted { $0.time < $1.time }
             return SmartDay(date: d["date"] as? String ?? "", prep: d["prep"] as? String ?? "", meals: meals)
         }.sorted { $0.date < $1.date }
@@ -653,7 +677,7 @@ final class SmartPlanner: NSObject, ObservableObject, URLSessionDataDelegate {
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
-        config.timeoutIntervalForRequest = 300
+        config.timeoutIntervalForRequest = 600
         config.timeoutIntervalForResource = 1800
         session = URLSession(configuration: config, delegate: self, delegateQueue: OperationQueue.main)
         if let job = loadJob() {
@@ -739,7 +763,23 @@ final class SmartPlanner: NSObject, ObservableObject, URLSessionDataDelegate {
         let content = json["content"] as? [[String: Any]] ?? []
         let stop = json["stop_reason"] as? String ?? ""
         if stop == "refusal" { fail(ClaudeError.refusal.errorDescription ?? ""); return }
-        if stop == "max_tokens" { fail(ClaudeError.truncated.errorDescription ?? ""); return }
+        if stop == "max_tokens" {
+            // Afgebroken: de zoekresultaten houden en om een kortere versie vragen (zonder opnieuw te zoeken).
+            guard job.attempts < 2 else { fail(ClaudeError.truncated.errorDescription ?? ""); return }
+            // Onvolledige tool-aanroepen weglaten (een zoekopdracht zonder resultaat of de afgebroken lijst).
+            let resultIds = Set(content.compactMap { b -> String? in
+                (b["type"] as? String)?.hasSuffix("_tool_result") == true ? b["tool_use_id"] as? String : nil
+            })
+            let kept = content.filter { b in
+                let type = b["type"] as? String ?? ""
+                if type == "tool_use" { return false }
+                if type == "server_tool_use" { return resultIds.contains(b["id"] as? String ?? "") }
+                return true
+            }
+            proceed(job: job, content: kept, stop: stop, container: (json["container"] as? [String: Any])?["id"] as? String,
+                    nudge: "Je antwoord werd te lang en is afgebroken. Sla nu meteen een kortere versie op met save_shopping_plan: max. 10 verschillende gerechten in meals, max. 20 producten, max. 10 promos, zeer korte teksten.")
+            return
+        }
 
         if let call = content.first(where: { ($0["type"] as? String) == "tool_use" && ($0["name"] as? String) == "save_shopping_plan" }),
            let input = call["input"] as? [String: Any] {
@@ -759,18 +799,25 @@ final class SmartPlanner: NSObject, ObservableObject, URLSessionDataDelegate {
     // MARK: Afhandeling
 
     /// Geen lijst in het antwoord (zelden): het gesprek ongewijzigd voortzetten.
-    private func proceed(job: Job, content: [[String: Any]], stop: String, container: String?) {
+    private func proceed(job: Job, content: [[String: Any]], stop: String, container: String?, nudge: String? = nil) {
         var job = job
-        guard job.attempts < 3, !content.isEmpty, let key = KeychainStore.read(),
+        guard job.attempts < 3, let key = KeychainStore.read(),
               let raw = try? Data(contentsOf: Self.bodyURL),
               var body = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
               var messages = body["messages"] as? [[String: Any]] else {
             fail(ClaudeError.noPlan.errorDescription ?? "")
             return
         }
-        messages.append(["role": "assistant", "content": content])
-        if stop != "pause_turn" {
-            messages.append(["role": "user", "content": "Sla het resultaat nu meteen op met save_shopping_plan."])
+        let text = nudge ?? "Sla het resultaat nu meteen op met save_shopping_plan."
+        if !content.isEmpty {
+            messages.append(["role": "assistant", "content": content])
+            if stop != "pause_turn" { messages.append(["role": "user", "content": text]) }
+        } else if let first = messages.first, let question = first["content"] as? String {
+            // Niets bruikbaars terug: dezelfde vraag opnieuw, met de extra aanwijzing erbij.
+            messages = [["role": "user", "content": question + "\n\n" + text]]
+        } else {
+            fail(ClaudeError.noPlan.errorDescription ?? "")
+            return
         }
         body["messages"] = messages
         if let container = container { body["container"] = container }
