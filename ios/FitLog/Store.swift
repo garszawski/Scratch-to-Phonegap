@@ -33,9 +33,13 @@ private func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
 
 /// Centrale opslag. Alles staat lokaal op de iPhone in één JSON-bestand (geen account, geen server).
 final class Store: ObservableObject {
+    /// Eén gedeelde opslag: ook bereikbaar als iOS de app op de achtergrond wekt (weekmenu van Claude klaar).
+    static let shared = Store()
+
     @Published var data: AppData
     @Published var showWorkout = false
     @Published var finishedWorkout: Workout? = nil
+    @Published var showMealPlan = false
 
     private var saveCancellable: AnyCancellable?
     private let fileURL: URL

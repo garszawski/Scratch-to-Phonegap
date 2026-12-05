@@ -91,14 +91,14 @@ enum Shopping {
 extension Store {
     /// Voegt toe, of werkt de hoeveelheid bij als het product al (niet afgevinkt) op de lijst staat.
     @discardableResult
-    func addShopping(_ name: String, amount: String = "", category: String = "Overig", foodId: String? = nil) -> Bool {
+    func addShopping(_ name: String, amount: String = "", category: String = "Overig", foodId: String? = nil, smart: Bool = false) -> Bool {
         let clean = name.trimmingCharacters(in: .whitespaces)
         guard !clean.isEmpty else { return false }
         if let i = data.shopping.firstIndex(where: { !$0.checked && $0.name.lowercased() == clean.lowercased() }) {
             if !amount.isEmpty { data.shopping[i].amount = amount }
             return false
         }
-        data.shopping.append(ShoppingItem(name: clean, amount: amount, category: category, foodId: foodId))
+        data.shopping.append(ShoppingItem(name: clean, amount: amount, category: category, foodId: foodId, smart: smart))
         return true
     }
 

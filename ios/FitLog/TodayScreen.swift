@@ -24,6 +24,8 @@ struct TodayScreen: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
 
+                    PlannerBanner()
+
                     todayTrainingCard
 
                     TodayMealsCard()

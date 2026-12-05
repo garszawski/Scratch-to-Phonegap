@@ -199,6 +199,7 @@ struct ShoppingItem: Codable, Identifiable, Hashable {
     var category: String = "Overig"
     var foodId: String? = nil
     var checked: Bool = false
+    var smart: Bool = false // door Claude toegevoegd (wordt vervangen bij een nieuw weekmenu)
 }
 
 struct AppData: Codable {
@@ -408,7 +409,8 @@ extension ShoppingItem {
             amount: c.value(.amount, ""),
             category: c.value(.category, "Overig"),
             foodId: c.opt(.foodId),
-            checked: c.value(.checked, false)
+            checked: c.value(.checked, false),
+            smart: c.value(.smart, false)
         )
     }
 }

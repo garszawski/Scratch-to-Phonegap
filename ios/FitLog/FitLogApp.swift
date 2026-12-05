@@ -1,8 +1,48 @@
 import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Vangt twee dingen op die SwiftUI zelf niet doet:
+/// - iOS wekt de app als het weekmenu van Claude op de achtergrond binnen is (achtergrond-URLSession);
+/// - tik op een melding over je weekmenu of een maaltijd → weekplanning openen.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        SmartPlanner.shared.reconnect()
+        return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if identifier == SmartPlanner.sessionId {
+            SmartPlanner.shared.backgroundCompletion = completionHandler
+            SmartPlanner.shared.reconnect()
+        } else {
+            completionHandler()
+        }
+    }
+
+    /// Meldingen ook tonen als de app open is.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
+        if id == "smartplan-done" || id.hasPrefix("meal-") {
+            Store.shared.showMealPlan = true
+        }
+        completionHandler()
+    }
+}
 
 @main
 struct FitLogApp: App {
-    @StateObject private var store = Store()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var store = Store.shared
     @StateObject private var rest = RestTimer()
 
     init() {
@@ -56,6 +96,17 @@ struct RootView: View {
             }
             .environmentObject(store)
         }
+        .sheet(isPresented: $store.showMealPlan) {
+            NavigationStack {
+                MealPlanView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Klaar") { store.showMealPlan = false }
+                        }
+                    }
+            }
+            .environmentObject(store)
+        }
         .sheet(isPresented: $showOnboarding) {
             OnboardingView()
                 .environmentObject(store)
@@ -72,6 +123,7 @@ struct RootView: View {
             if phase == .active {
                 GymReminders.reschedule(store.data)
                 MealReminders.reschedule(store.data)
+                SmartPlanner.shared.checkStale()
             } else {
                 store.save()
             }

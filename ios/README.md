@@ -30,29 +30,39 @@ Bij **Voeding** (winkelwagen-icoon) staat je boodschappenlijst, per afdeling en 
 
 ### Slimme weeklijst met Claude
 
-Bovenaan de boodschappenlijst: **Slimme weeklijst met Claude**. Claude zoekt de folders/promoties van déze week
-bij jouw winkels (Aldi, Lidl, Colruyt, Delhaize, …) en maakt:
+Bovenaan de boodschappenlijst: **Slimme weeklijst met Claude**. Eén tik op **Maak mijn weekmenu** en Claude zoekt de
+folders/promoties van déze week bij jouw winkels (Aldi, Lidl, Colruyt, Delhaize, …) en maakt in één keer:
 - een lijst binnen je budget (standaard max. €50, Claude mikt op €45 of minder), met de actie per product;
-- een **weekplanning: wanneer eet je wat**. Per dag 4 à 6 eetmomenten met een vast tijdstip en kcal/eiwit/koolhydraten/vet,
-  afgestemd op je doelen: eiwit verdeeld over de dag, op gymdagen een maaltijd vóór en ná de training (rond je
-  gymtijd), minder koolhydraten op rustdagen, en meal prep-momenten (bv. "kook rijst en kip voor ma–wo");
+- een **weekplanning: wanneer eet je wat**. Per dag 4 à 5 eetmomenten met een vast tijdstip en kcal/eiwit/koolhydraten/vet:
+  eiwit verdeeld over de dag, op gymdagen een maaltijd vóór en ná de training (rond je gymtijd), minder koolhydraten op
+  rustdagen, en meal prep-momenten (bv. "kook rijst en kip voor ma–wo");
 - elke week iets anders: een wisselend keukenthema en de hoofdproducten/avondmaaltijden van de vorige weken worden vermeden.
 
-Met **Zet in de app: boodschappen + weekplanning** komt alles op je boodschappenlijst (met prijs, winkel en actie)
-én in je **Weekplanning** (kalender-icoon bij Voeding):
-- op **Vandaag** zie je "Eten vandaag" met je volgende maaltijd in het rood;
-- bij **Voeding** staan de geplande maaltijden klaar onder ontbijt/lunch/avond/tussendoor;
+**Je hoeft niet te wachten.** De aanvraag loopt op de achtergrond: verlaat de app gerust (niet wegvegen).
+Is het klaar, dan krijg je een melding; tik erop en je zit meteen in je **Weekplanning**. Staat de app open,
+dan gaat de weekplanning vanzelf open. Alles staat dan al op je boodschappenlijst (met prijs, winkel en actie;
+de producten van je vorige Claude-lijst die je nog niet kocht worden vervangen).
+
+In de app:
+- op **Vandaag** zie je "Eten vandaag" met je volgende maaltijd in het rood (en een balkje zolang Claude bezig is);
+- bij **Voeding** staan de geplande maaltijden klaar onder ontbijt/lunch/avond/tussendoor; het kalender-icoon opent de week;
 - tik op het **rondje** als je het gegeten hebt: het komt met kcal en macro's in je voedingsdagboek;
 - zet **Melding bij elke maaltijd** aan en je iPhone laat je weten wanneer je wat moet eten.
+
+**Snel en zuinig:**
+- standaard **Claude Haiku 5.5** (snelst en goedkoopst) met weinig denkwerk, max. 4 zoekopdrachten;
+- de gevonden **folderacties worden per week onthouden**: een nieuw weekmenu in dezelfde week zoekt niet opnieuw
+  (sneller en bijna gratis). Wil je toch opnieuw zoeken: zet *Folders opnieuw zoeken* aan;
+- na elk weekmenu zie je wat het **echt kostte** ("Claude kostte $0,04").
 
 **Sleutel instellen (eenmalig):**
 1. Ga naar **platform.claude.com** → maak een account → **API keys** → *Create key* en kopieer hem.
 2. Bij **Billing** zet je er tegoed op (minimum $5). Dat is los van een eventueel Claude-abonnement.
 3. In de app: Slimme weeklijst → helemaal onderaan plakken → **Sleutel bewaren**. Hij staat in de iPhone-sleutelhanger.
 
-**Kosten per lijst** (indicatie, max. 6 zoekopdrachten à $0,01): standaard **Haiku 5.5 ± €0,07** (goedkoopst),
-Sonnet 5.5 ± €0,12–0,20, Opus 5.5 ± €0,25–0,40. Met $5 tegoed: ± 70 weken met Haiku, ± 30 met Sonnet, ± 15 met Opus.
-Het model wissel je onderaan het scherm.
+**Kosten** (indicatie): met Haiku ± €0,05 voor het eerste weekmenu van de week (zoekopdrachten à $0,01) en ± €0,01
+voor een nieuw weekmenu in dezelfde week. Sonnet ± €0,30, Opus ± €0,50 (en trager). Met $5 tegoed kom je met Haiku
+ruim een jaar toe. Tip: zet in de Claude Console bij *Limits* een maandlimiet, dan kan het nooit meer kosten dan je wilt.
 
 ## Niveau-systeem (wanneer gaat het gewicht omhoog?)
 

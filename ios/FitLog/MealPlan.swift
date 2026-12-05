@@ -262,7 +262,10 @@ struct TodayMealsCard: View {
 /// De hele week: per dag de eetmomenten, met meal prep en dagtotalen.
 struct MealPlanView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var planner = SmartPlanner.shared
     @State private var confirmClear = false
+    @State private var latest: SmartPlan? = nil
+    @State private var budget: Double = 50
 
     private var dates: [String] {
         Set(store.data.mealPlan.map { $0.date }).filter { $0 >= Day.today }.sorted()
@@ -270,6 +273,19 @@ struct MealPlanView: View {
 
     var body: some View {
         List {
+            if planner.isRunning {
+                Section { PlannerStatusLine() }
+                    .listRowBackground(Theme.card)
+            }
+            if let plan = latest, plan.lastDate >= Day.today {
+                Section {
+                    SmartPlanSummary(plan: plan, budget: budget)
+                    NavigationLink { ShoppingView() } label: {
+                        Label("Boodschappenlijst (\(plan.items.count) producten)", systemImage: "cart")
+                    }
+                }
+                .listRowBackground(Theme.card)
+            }
             Section {
                 Toggle(isOn: remindersBinding) {
                     Label("Melding bij elke maaltijd", systemImage: "bell.badge")
@@ -305,10 +321,17 @@ struct MealPlanView: View {
         .background(Theme.bg)
         .navigationTitle("Weekplanning")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { reload() }
+        .onChange(of: planner.phase) { _, _ in reload() }
         .confirmationDialog("Hele weekplanning wissen?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Wissen", role: .destructive) { store.clearMealPlan() }
             Button("Annuleer", role: .cancel) {}
         }
+    }
+
+    private func reload() {
+        latest = SmartPlanHistory.load().first
+        budget = SmartListSettings.load().budget
     }
 
     private var remindersBinding: Binding<Bool> {

@@ -1,14 +1,20 @@
 import SwiftUI
+import UIKit
 import Security
+import UserNotifications
 
 // MARK: - Slimme weeklijst met Claude
 //
-// Claude zoekt (web search) de folders/promoties van deze week bij jouw supermarkten en maakt een
-// gevarieerde, eiwitrijke weeklijst binnen je budget. Roept de Claude API rechtstreeks aan met je
-// eigen API-sleutel (raw HTTP: Swift heeft geen officiële Anthropic SDK). De sleutel staat in de iOS-sleutelhanger.
+// Claude zoekt de folders/promoties van deze week bij jouw supermarkten en maakt in één keer je
+// boodschappenlijst + weekplanning (wanneer eet je wat). Rechtstreeks naar de Claude API met je eigen
+// API-sleutel (raw HTTP: Swift heeft geen officiële Anthropic SDK). De sleutel staat in de iOS-sleutelhanger.
 //
-// Kosten per lijst (indicatie): web search $0,01 per zoekopdracht (max. 6) + tokens.
-// Claude Opus 5.5 ± $0,25–0,40 · Claude Sonnet 5.5 ± $0,12–0,20 · Claude Haiku 5.5 ± $0,07.
+// Snel en zuinig:
+// - standaard Claude Haiku 5.5 met weinig "denkwerk" (effort low);
+// - gewone web search (zonder dynamische filtering, die laat Claude eerst code schrijven: trager), max. 4 zoekopdrachten;
+// - de gevonden folderacties worden per week onthouden: een nieuwe lijst in dezelfde week zoekt niet opnieuw;
+// - de aanvraag loopt via een achtergrond-URLSession: je mag de app verlaten, je krijgt een melding als het klaar is,
+//   en het resultaat staat meteen in je weekplanning en op je boodschappenlijst.
 
 // MARK: Sleutelhanger
 
@@ -52,7 +58,7 @@ enum KeychainStore {
     }
 }
 
-// MARK: Instellingen en resultaat
+// MARK: Instellingen
 
 struct ClaudeModelOption: Identifiable, Hashable {
     let id: String
@@ -61,6 +67,7 @@ struct ClaudeModelOption: Identifiable, Hashable {
 }
 
 struct SmartListSettings: Codable, Equatable {
+    var version = 2
     var model = "claude-haiku-5-5"
     var budget: Double = 50
     var stores: [String] = ["Aldi", "Lidl", "Colruyt", "Delhaize"]
@@ -71,9 +78,10 @@ struct SmartListSettings: Codable, Equatable {
     var wishes = ""
 
     static let models = [
-        ClaudeModelOption(id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (goedkoopst)", cost: "± €0,07 per lijst"),
-        ClaudeModelOption(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost: "± €0,12–0,20 per lijst"),
-        ClaudeModelOption(id: "claude-opus-5-5", name: "Claude Opus 5.5 (slimst)", cost: "± €0,25–0,40 per lijst"),
+        ClaudeModelOption(id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (snelst, goedkoopst)",
+                          cost: "± €0,05 met folders zoeken, ± €0,01 als de folders al bekend zijn"),
+        ClaudeModelOption(id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost: "± €0,30 per weekmenu"),
+        ClaudeModelOption(id: "claude-opus-5-5", name: "Claude Opus 5.5 (traag, duur)", cost: "± €0,50 per weekmenu"),
     ]
     static let allStores = ["Aldi", "Lidl", "Colruyt", "Delhaize", "Albert Heijn", "Carrefour", "Jumbo", "Okay"]
     static let themes = ["Verras me", "Aziatisch", "Mexicaans", "Italiaans", "Midden-Oosten", "Belgisch/Hollands", "Indiaas", "Grieks"]
@@ -88,6 +96,24 @@ struct SmartListSettings: Codable, Equatable {
         if let raw = try? JSONEncoder().encode(self) { UserDefaults.standard.set(raw, forKey: "smartListSettings") }
     }
 }
+
+extension SmartListSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Versie 1 had Opus als standaard (traag en duur): eenmalig terug naar Haiku.
+        if c.int(.version, 1) >= 2 { model = c.value(.model, model) }
+        budget = c.value(.budget, budget)
+        stores = c.value(.stores, stores)
+        city = c.value(.city, city)
+        country = c.value(.country, country)
+        theme = c.value(.theme, theme)
+        exam = c.value(.exam, exam)
+        wishes = c.value(.wishes, wishes)
+    }
+}
+
+// MARK: Resultaat
 
 struct SmartItem: Codable, Identifiable, Hashable {
     var id = UUID().uuidString
@@ -134,6 +160,7 @@ struct SmartPlan: Codable, Identifiable {
     var tips: String
     var model: String
     var searches: Int
+    var costUsd: Double = 0
 
     /// Zet het weekmenu om naar geplande maaltijden voor de app.
     var plannedMeals: [PlannedMeal] {
@@ -148,6 +175,8 @@ struct SmartPlan: Codable, Identifiable {
     var prepNotes: [PrepNote] {
         days.filter { !$0.date.isEmpty && !$0.prep.isEmpty }.map { PrepNote(date: $0.date, text: $0.prep) }
     }
+
+    var lastDate: String { days.map { $0.date }.max() ?? "" }
 }
 
 // Vergevingsgezind: lijsten van een oudere app-versie blijven leesbaar.
@@ -171,7 +200,8 @@ extension SmartPlan {
             days: c.list(.days),
             tips: c.value(.tips, ""),
             model: c.value(.model, ""),
-            searches: c.int(.searches, 0)
+            searches: c.int(.searches, 0),
+            costUsd: c.value(.costUsd, 0)
         )
     }
 }
@@ -189,6 +219,47 @@ enum SmartPlanHistory {
     }
 }
 
+// MARK: Folderacties van deze week (onthouden)
+
+struct SmartPromo: Codable, Hashable {
+    var store: String
+    var product: String
+    var priceEur: Double
+    var promo: String
+}
+
+struct PromoCache: Codable {
+    var week: String
+    var country: String
+    var stores: [String]
+    var promos: [SmartPromo]
+
+    static func weekKey(_ date: Date = Date()) -> String {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = .current
+        let c = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+        return "\(c.yearForWeekOfYear ?? 0)-W\(c.weekOfYear ?? 0)"
+    }
+
+    static func load() -> PromoCache? {
+        guard let raw = UserDefaults.standard.data(forKey: "smartPromos") else { return nil }
+        return try? JSONDecoder().decode(PromoCache.self, from: raw)
+    }
+
+    static func save(_ cache: PromoCache) {
+        if let raw = try? JSONEncoder().encode(cache) { UserDefaults.standard.set(raw, forKey: "smartPromos") }
+    }
+
+    /// De acties van deze week voor deze winkels, als Claude ze deze week al opzocht.
+    static func valid(for s: SmartListSettings) -> [SmartPromo]? {
+        guard let c = load(), c.week == weekKey(), c.country == s.country,
+              Set(s.stores).isSubset(of: Set(c.stores)) else { return nil }
+        let wanted = s.stores.map { $0.lowercased() }
+        let promos = c.promos.filter { p in wanted.contains { p.store.lowercased().contains($0) } }
+        return promos.isEmpty ? nil : promos
+    }
+}
+
 // MARK: Claude API (raw HTTP)
 
 enum ClaudeError: LocalizedError {
@@ -203,24 +274,72 @@ enum ClaudeError: LocalizedError {
         case .http(let code, _) where code >= 500: return "Claude is even overbelast (\(code)). Probeer het later opnieuw."
         case .http(let code, let message): return "Fout \(code): \(message)"
         case .refusal: return "Claude wilde deze vraag niet beantwoorden. Pas je wensen aan en probeer opnieuw."
-        case .noPlan: return "Claude gaf geen lijst terug. Probeer het opnieuw."
+        case .noPlan: return "Claude gaf geen weekmenu terug. Probeer het opnieuw."
         case .truncated: return "Het antwoord werd te lang. Probeer het opnieuw."
         }
     }
 }
 
+struct ClaudeRequest {
+    let body: [String: Any]
+    let dates: [String]
+    let theme: String
+}
+
 enum ClaudeShopping {
-    private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let categories = Shopping.categories
     /// Index = Calendar-weekdag − 1 (0 = zondag), zoals profile.gymDays.
     static let weekdayNames = ["Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag"]
-    static let dayNames = ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"]
+
+    /// Opus en Sonnet krijgen bij een weigering automatisch een ander model; Haiku ondersteunt dat niet.
+    static func usesFallbacks(_ model: String) -> Bool { !model.contains("haiku") }
+
+    // MARK: Prijzen (USD per miljoen tokens) en kosten
+
+    private static func price(_ model: String, inputTokens: Double) -> (input: Double, output: Double) {
+        if model.contains("opus") { return (4, 20) }
+        if model.contains("sonnet") { return (2, 10) }
+        return inputTokens > 100_000 ? (0.5, 2.5) : (0.10, 0.50)
+    }
+
+    static func searchCount(_ usage: [String: Any]) -> Int {
+        Int(number((usage["server_tool_use"] as? [String: Any])?["web_search_requests"]))
+    }
+
+    static func cost(model: String, usage: [String: Any]) -> Double {
+        let input = number(usage["input_tokens"])
+        let cacheWrite = number(usage["cache_creation_input_tokens"])
+        let cacheRead = number(usage["cache_read_input_tokens"])
+        let output = number(usage["output_tokens"])
+        let p = price(model, inputTokens: input + cacheWrite + cacheRead)
+        let tokens = (input + cacheWrite * 1.25 + cacheRead * 0.1) * p.input + output * p.output
+        return tokens / 1_000_000 + Double(searchCount(usage)) * 0.01
+    }
+
+    // MARK: Tools
 
     private static func field(_ type: String, _ description: String) -> [String: Any] {
         ["type": type, "description": description]
     }
 
-    private static func planTool(dates: [String]) -> [String: Any] {
+    private static func searchTool(_ s: SmartListSettings) -> [String: Any] {
+        var location: [String: Any] = [
+            "type": "approximate",
+            "country": s.country,
+            "timezone": s.country == "NL" ? "Europe/Amsterdam" : "Europe/Brussels",
+        ]
+        let city = s.city.trimmingCharacters(in: .whitespaces)
+        if !city.isEmpty { location["city"] = city }
+        return [
+            "type": "web_search_20250305",
+            "name": "web_search",
+            "max_uses": 4,
+            "user_location": location,
+        ]
+    }
+
+    private static func planTool(dates: [String], includePromos: Bool) -> [String: Any] {
         var itemProps: [String: Any] = [:]
         itemProps["name"] = field("string", "Productnaam zoals in de winkel")
         itemProps["amount"] = field("string", "Hoeveelheid, bv. '1 kg' of '2 × 500 g'")
@@ -229,7 +348,6 @@ enum ClaudeShopping {
         itemProps["promo"] = field("string", "Folderactie van deze week, bv. '1+1 gratis'; lege string als er geen actie is")
         let categoryEnum: [String: Any] = ["type": "string", "enum": categories]
         itemProps["category"] = categoryEnum
-
         let item: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
@@ -237,6 +355,7 @@ enum ClaudeShopping {
             "properties": itemProps,
         ]
         let itemsArray: [String: Any] = ["type": "array", "items": item]
+
         var mealProps: [String: Any] = [:]
         let slotEnum: [String: Any] = [
             "type": "string",
@@ -244,14 +363,14 @@ enum ClaudeShopping {
             "description": "Soort eetmoment; snack = tussendoor, ook voor of na de training",
         ]
         mealProps["slot"] = slotEnum
-        mealProps["time"] = field("string", "Tijdstip in 24-uursnotatie HH:MM, bv. '07:30'")
-        mealProps["name"] = field("string", "Wat je eet, concreet met hoeveelheden, bv. '250 g skyr + 40 g havermout + 1 banaan'")
-        mealProps["note"] = field("string", "Korte context zoals 'voor de training', 'na de training' of 'restje van gisteren'; anders lege string")
-        mealProps["how_to"] = field("string", "Bereiding in 1 zin; lege string als er niets te bereiden valt")
-        mealProps["kcal"] = field("number", "kcal van dit eetmoment")
-        mealProps["protein_g"] = field("number", "Gram eiwit")
-        mealProps["carbs_g"] = field("number", "Gram koolhydraten")
-        mealProps["fat_g"] = field("number", "Gram vet")
+        mealProps["time"] = field("string", "Tijdstip HH:MM (24 u)")
+        mealProps["name"] = field("string", "Wat je eet, kort met hoeveelheden, bv. '250 g skyr + 40 g havermout + banaan'")
+        mealProps["note"] = field("string", "'voor de training', 'na de training', 'restje' of lege string")
+        mealProps["how_to"] = field("string", "Bereiding in max. 1 korte zin; lege string als er niets te bereiden valt")
+        mealProps["kcal"] = field("number", "kcal")
+        mealProps["protein_g"] = field("number", "g eiwit")
+        mealProps["carbs_g"] = field("number", "g koolhydraten")
+        mealProps["fat_g"] = field("number", "g vet")
         let meal: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
@@ -260,10 +379,10 @@ enum ClaudeShopping {
         ]
 
         var dayProps: [String: Any] = [:]
-        let dateEnum: [String: Any] = ["type": "string", "enum": dates, "description": "Datum (yyyy-MM-dd)"]
+        let dateEnum: [String: Any] = ["type": "string", "enum": dates]
         dayProps["date"] = dateEnum
-        dayProps["prep"] = field("string", "Meal prep voor deze dag, bv. 'Kook 500 g rijst en bak 900 g kip voor ma t/m wo'; lege string als er niets te preppen is")
-        let mealsArray: [String: Any] = ["type": "array", "items": meal, "description": "4 à 6 eetmomenten, in volgorde van tijd"]
+        dayProps["prep"] = field("string", "Meal prep voor deze dag (1 korte zin) of lege string")
+        let mealsArray: [String: Any] = ["type": "array", "items": meal, "description": "4 à 5 eetmomenten, op volgorde van tijd"]
         dayProps["meals"] = mealsArray
         let day: [String: Any] = [
             "type": "object",
@@ -271,36 +390,60 @@ enum ClaudeShopping {
             "required": ["date", "prep", "meals"],
             "properties": dayProps,
         ]
-        var days = field("array", "Weekplanning: precies 7 dagen, één per datum, met alleen producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
+        var days = field("array", "Precies 7 dagen, één per datum, alleen met producten van de lijst (olie, zout, peper en kruiden mag je veronderstellen)")
         days["items"] = day
 
         var props: [String: Any] = [:]
+        var required = ["week_label", "total_eur", "items", "days", "tips"]
         props["week_label"] = field("string", "Bv. 'Week van 8 december'")
         props["total_eur"] = field("number", "Totaalprijs in euro")
         props["items"] = itemsArray
         props["days"] = days
-        props["tips"] = field("string", "1–2 zinnen met de beste deals of bespaartips")
+        props["tips"] = field("string", "1 zin met de beste deal of bespaartip")
+        if includePromos {
+            var promoProps: [String: Any] = [:]
+            promoProps["store"] = field("string", "Winkel")
+            promoProps["product"] = field("string", "Product en hoeveelheid")
+            promoProps["price_eur"] = field("number", "Actieprijs in euro")
+            promoProps["promo"] = field("string", "Soort actie, bv. '-30%' of '1+1 gratis'")
+            let promo: [String: Any] = [
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["store", "product", "price_eur", "promo"],
+                "properties": promoProps,
+            ]
+            var promos = field("array", "De interessantste folderacties van deze week die je vond (max. 25), zodat ik ze kan onthouden")
+            promos["items"] = promo
+            props["promos"] = promos
+            required.append("promos")
+        }
 
         let schema: [String: Any] = [
             "type": "object",
             "additionalProperties": false,
-            "required": ["week_label", "total_eur", "items", "days", "tips"],
+            "required": required,
             "properties": props,
         ]
         return [
             "name": "save_shopping_plan",
-            "description": "Sla de definitieve boodschappenlijst voor deze week op. Roep dit precies één keer aan, als laatste stap.",
+            "description": "Sla de boodschappenlijst en weekplanning op. Roep dit precies één keer aan, als laatste stap.",
             "strict": true,
             "input_schema": schema,
         ]
     }
 
+    // MARK: Prompt
+
+    private static let system = "Je bent een snelle, budgetbewuste boodschappen- en voedingsplanner voor een student die aan krachttraining doet. Je baseert je op de actuele folders van deze week, houdt het budget strikt aan, plant de maaltijden rond de trainingen en zorgt elke week voor variatie. Je schrijft geen uitleg in tekst: je roept meteen save_shopping_plan aan zodra je genoeg weet."
+
     private static func prompt(_ s: SmartListSettings, profile: Profile, theme: String, dates: [String],
-                               recent: [String], dinners: [String]) -> String {
+                               promos: [SmartPromo]?, recent: [String], dinners: [String]) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nl_BE")
         f.dateFormat = "EEEE d MMMM yyyy"
-        let place = s.city.trimmingCharacters(in: .whitespaces).isEmpty ? (s.country == "NL" ? "Nederland" : "België") : "\(s.city), \(s.country == "NL" ? "Nederland" : "België")"
+        let land = s.country == "NL" ? "Nederland" : "België"
+        let city = s.city.trimmingCharacters(in: .whitespaces)
+        let place = city.isEmpty ? land : "\(city), \(land)"
         let target = max(10, s.budget - 5)
         let gym = profile.gymDays.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.compactMap { weekdayNames.indices.contains($0) ? weekdayNames[$0].lowercased() : nil }
         let gymTime = String(format: "%02d:%02d", profile.gymHour, profile.gymMinute)
@@ -310,44 +453,54 @@ enum ClaudeShopping {
         let first = dates.first.map { f.string(from: Day.date($0)) } ?? ""
         let last = dates.last.map { f.string(from: Day.date($0)) } ?? ""
         let t = profile.targets
+
         var lines = [
             "Vandaag is het \(f.string(from: Date())). Ik woon in \(place). \(training)",
-            "Maak mijn boodschappenlijst en een weekplanning (wanneer ik wat eet) voor 1 persoon, van \(first) t/m \(last).",
+            "Maak mijn boodschappenlijst en weekplanning (wanneer ik wat eet) voor 1 persoon, van \(first) t/m \(last).",
+            "",
+        ]
+        if let promos = promos {
+            lines.append("FOLDERS: deze acties van deze week zijn al opgezocht. Gebruik ze, je hoeft niet te zoeken:")
+            for p in promos.prefix(40) {
+                lines.append("- \(p.store): \(p.product) – €\(Fmt.num(p.priceEur, 2))\(p.promo.isEmpty ? "" : " (\(p.promo))")")
+            }
+        } else {
+            lines.append("FOLDERS: zoek met hoogstens 4 korte zoekopdrachten de promoties van DEZE week bij: \(s.stores.joined(separator: ", ")). Zet de interessantste acties in promos.")
+        }
+        lines += [
             "",
             "BOODSCHAPPEN",
-            "- Zoek eerst de folders/promoties van DEZE week bij: \(s.stores.joined(separator: ", ")). Bouw alles zoveel mogelijk rond die acties.",
-            "- Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder. Het totaal mag het maximum nooit overschrijden.",
-            "- De hoeveelheden moeten precies genoeg zijn voor de weekplanning: niet te veel, niet te weinig.",
+            "- Bouw alles zoveel mogelijk rond de folderacties.",
+            "- Budget: absoluut maximum €\(Fmt.num(s.budget)), mik op €\(Fmt.num(target)) of minder.",
+            "- Hoeveelheden precies genoeg voor de weekplanning. Max. 30 producten.",
             "",
-            "WEEKPLANNING (zo optimaal mogelijk voor spieropbouw)",
-            "- Dagdoel: ± \(Fmt.num(t.kcal)) kcal, minstens \(Fmt.num(t.p)) g eiwit, ± \(Fmt.num(t.c)) g koolhydraten en ± \(Fmt.num(t.f)) g vet. Elke dag binnen ±10 %.",
-            "- 4 à 6 eetmomenten per dag met een vast tijdstip. Verdeel het eiwit: 25–45 g per hoofdmaaltijd, geen dag met bijna al het eiwit in één maaltijd.",
-            "- Trainingsdagen: 1,5 à 2,5 uur vóór de training een maaltijd of snack met vooral koolhydraten, wat eiwit en weinig vet; binnen 1 à 2 uur na de training een maaltijd met 30–45 g eiwit en flink wat koolhydraten. Zet dat in note.",
-            "- Rustdagen: iets minder koolhydraten, evenveel eiwit.",
-            "- Een eiwitrijk moment voor het slapengaan (bv. kwark of skyr) is welkom.",
-            "- Meal prep: kook in 1 à 2 sessies per week voor meerdere dagen en zet dat in prep van die dag. Restjes hergebruiken mag.",
-            "- Realistische tijden voor een student: ontbijt rond 7:30–8:30, lunch rond 12:30, avondeten rond 18:30–19:30, tenzij de training iets anders vraagt.",
-            "- Thema van de week: \(theme) – laat een paar avondmaaltijden in die keuken vallen.",
+            "WEEKPLANNING (optimaal voor spieropbouw)",
+            "- Dagdoel: ± \(Fmt.num(t.kcal)) kcal, minstens \(Fmt.num(t.p)) g eiwit, ± \(Fmt.num(t.c)) g koolhydraten, ± \(Fmt.num(t.f)) g vet (±10 %).",
+            "- 4 à 5 eetmomenten per dag met een vast tijdstip; 25–45 g eiwit per hoofdmaaltijd.",
+            "- Trainingsdagen: 1,5 à 2,5 uur vóór de training koolhydraten + wat eiwit (weinig vet); binnen 1 à 2 uur erna 30–45 g eiwit + koolhydraten. Zet dat in note.",
+            "- Rustdagen: iets minder koolhydraten, evenveel eiwit. Eiwitrijk moment voor het slapen is welkom.",
+            "- Meal prep: 1 à 2 kooksessies per week, vermeld in prep. Restjes hergebruiken mag.",
+            "- Tijden voor een student: ontbijt ± 7:30–8:30, lunch ± 12:30, avondeten ± 18:30–19:30, tenzij de training iets anders vraagt.",
+            "- Thema van de week: \(theme), voor een paar avondmaaltijden.",
         ]
         if s.exam {
-            lines.append("- Het is blok-/examenweek: alles moet snel en makkelijk zijn (max. 10 minuten bereiding), denk aan meal prep, diepvries en kant-en-klare basisproducten. Hou de eetmomenten regelmatig, dat helpt ook bij het studeren.")
+            lines.append("- Blok-/examenweek: alles snel en makkelijk (max. 10 min), meal prep en diepvries, regelmatige eetmomenten.")
         }
         if !recent.isEmpty {
-            lines.append("- Variatie: deze hoofdproducten had ik de afgelopen weken al, kies waar het kan iets anders: \(recent.joined(separator: ", ")).")
+            lines.append("- Variatie: deze hoofdproducten had ik recent al, kies waar het kan iets anders: \(recent.joined(separator: ", ")).")
         }
         if !dinners.isEmpty {
-            lines.append("- Deze avondmaaltijden had ik recent al, herhaal ze niet: \(dinners.joined(separator: "; ")).")
+            lines.append("- Herhaal deze recente avondmaaltijden niet: \(dinners.joined(separator: "; ")).")
         }
         let wishes = s.wishes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !wishes.isEmpty { lines.append("- Mijn wensen (gaan voor): \(wishes)") }
         lines.append("")
-        lines.append("Gebruik realistische Belgische/Nederlandse winkelprijzen en voedingswaarden. Sla het resultaat op met save_shopping_plan.")
+        lines.append("Realistische Belgische/Nederlandse prijzen en voedingswaarden. Hou teksten kort. Sla op met save_shopping_plan.")
         return lines.joined(separator: "\n")
     }
 
-    /// Maakt de weeklijst. Kan 1–3 minuten duren (Claude zoekt eerst de folders).
-    static func makePlan(settings s: SmartListSettings, profile: Profile, start: Date, apiKey: String) async throws -> SmartPlan {
-        guard !apiKey.isEmpty else { throw ClaudeError.noKey }
+    /// Bouwt één aanvraag die zoekt (of de onthouden folders gebruikt) én meteen de lijst + planning oplevert.
+    static func buildRequest(settings s: SmartListSettings, profile: Profile, start: Date, promos: [SmartPromo]?) -> ClaudeRequest {
         let firstDay = Day.key(from: start)
         let dates = (0..<7).map { Day.add(firstDay, days: $0) }
         let theme = s.theme == "Verras me" ? (SmartListSettings.themes.dropFirst().randomElement() ?? "Italiaans") : s.theme
@@ -359,90 +512,41 @@ enum ClaudeShopping {
             plan.days.flatMap { d in d.meals.filter { $0.slot == "diner" }.map { $0.name } }
         })).sorted().prefix(14)
 
-        var search: [String: Any] = [
-            "type": "web_search_20260318",
-            "name": "web_search",
-            "max_uses": 6,
+        let searching = promos == nil
+        var tools: [[String: Any]] = [planTool(dates: dates, includePromos: searching)]
+        if searching { tools.insert(searchTool(s), at: 0) }
+        let text = prompt(s, profile: profile, theme: theme, dates: dates, promos: promos,
+                          recent: Array(recent), dinners: Array(dinners))
+        let message: [String: Any] = ["role": "user", "content": text]
+        var body: [String: Any] = [
+            "model": s.model,
+            "max_tokens": 12000,
+            "output_config": ["effort": "low"],
+            "system": system,
+            "tools": tools,
+            "messages": [message],
         ]
-        var location: [String: Any] = [
-            "type": "approximate",
-            "country": s.country,
-            "timezone": s.country == "NL" ? "Europe/Amsterdam" : "Europe/Brussels",
-        ]
-        let city = s.city.trimmingCharacters(in: .whitespaces)
-        if !city.isEmpty { location["city"] = city }
-        search["user_location"] = location
-
-        var messages: [[String: Any]] = [
-            ["role": "user", "content": prompt(s, profile: profile, theme: theme, dates: dates, recent: Array(recent), dinners: Array(dinners))],
-        ]
-        let useFallbacks = s.model != "claude-haiku-5-5" // Haiku heeft geen server-side fallback
-        var container: String? = nil
-        var searches = 0
-
-        for attempt in 0..<6 {
-            var body: [String: Any] = [
-                "model": s.model,
-                "max_tokens": 16000,
-                "output_config": ["effort": "medium"],
-                "system": "Je bent een slimme, budgetbewuste boodschappen- en voedingsplanner voor een student die aan krachttraining doet. Je baseert je op de actuele folders van deze week, houdt het budget strikt aan, plant de maaltijden rond de trainingen en zorgt elke week voor variatie.",
-                "tools": [search, planTool(dates: dates)],
-                "tool_choice": ["type": "auto"],
-                "messages": messages,
-            ]
-            if useFallbacks { body["fallbacks"] = "default" }
-            if let container = container { body["container"] = container }
-
-            var request = URLRequest(url: endpoint)
-            request.httpMethod = "POST"
-            request.timeoutInterval = 300
-            request.setValue("application/json", forHTTPHeaderField: "content-type")
-            request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-            request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-            if useFallbacks { request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta") }
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-            guard status == 200 else {
-                let message = ((json["error"] as? [String: Any])?["message"] as? String) ?? String(data: data, encoding: .utf8) ?? ""
-                throw ClaudeError.http(status, message)
-            }
-
-            let content = json["content"] as? [[String: Any]] ?? []
-            let stop = json["stop_reason"] as? String ?? ""
-            if let usage = json["usage"] as? [String: Any], let server = usage["server_tool_use"] as? [String: Any] {
-                searches += (server["web_search_requests"] as? Int) ?? 0
-            }
-            if let c = json["container"] as? [String: Any], let id = c["id"] as? String { container = id }
-
-            if stop == "refusal" { throw ClaudeError.refusal }
-            if stop == "max_tokens" { throw ClaudeError.truncated }
-
-            if let call = content.first(where: { ($0["type"] as? String) == "tool_use" && ($0["name"] as? String) == "save_shopping_plan" }),
-               let input = call["input"] as? [String: Any] {
-                return parse(input, theme: theme, model: (json["model"] as? String) ?? s.model, searches: searches)
-            }
-
-            // Antwoord ongewijzigd terugsturen en verder laten gaan.
-            messages.append(["role": "assistant", "content": content])
-            if stop == "pause_turn" { continue } // server-side zoeken nog bezig
-            if attempt < 5 {
-                messages.append(["role": "user", "content": "Sla de lijst nu op met save_shopping_plan."])
-            }
+        // Folders al bekend + Haiku: meteen de lijst laten schrijven (snelst). Opus/Sonnet 5.5 weigeren een geforceerde tool.
+        if !searching && s.model.contains("haiku") {
+            body["tool_choice"] = ["type": "tool", "name": "save_shopping_plan"]
+        } else {
+            body["tool_choice"] = ["type": "auto"]
         }
-        throw ClaudeError.noPlan
+        if usesFallbacks(s.model) { body["fallbacks"] = "default" }
+        return ClaudeRequest(body: body, dates: dates, theme: theme)
     }
 
-    private static func number(_ v: Any?) -> Double {
+    // MARK: Antwoord verwerken
+
+    static func number(_ v: Any?) -> Double {
         if let d = v as? Double { return d }
         if let i = v as? Int { return Double(i) }
+        if let n = v as? NSNumber { return n.doubleValue }
         if let s = v as? String { return Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
         return 0
     }
 
-    private static func parse(_ input: [String: Any], theme: String, model: String, searches: Int) -> SmartPlan {
+    static func parse(_ input: [String: Any], theme: String, model: String, searches: Int) -> (plan: SmartPlan, promos: [SmartPromo]) {
         let rawItems = input["items"] as? [[String: Any]] ?? []
         let items = rawItems.map { i in
             SmartItem(
@@ -473,8 +577,13 @@ enum ClaudeShopping {
             }.sorted { $0.time < $1.time }
             return SmartDay(date: d["date"] as? String ?? "", prep: d["prep"] as? String ?? "", meals: meals)
         }.sorted { $0.date < $1.date }
+        let rawPromos = input["promos"] as? [[String: Any]] ?? []
+        let promos = rawPromos.map { p in
+            SmartPromo(store: p["store"] as? String ?? "", product: p["product"] as? String ?? "",
+                       priceEur: number(p["price_eur"]), promo: p["promo"] as? String ?? "")
+        }.filter { !$0.product.isEmpty }
         let total = items.reduce(0) { $0 + $1.priceEur }
-        return SmartPlan(
+        let plan = SmartPlan(
             weekLabel: input["week_label"] as? String ?? "Deze week",
             theme: theme,
             totalEur: total > 0 ? total : number(input["total_eur"]),
@@ -484,21 +593,365 @@ enum ClaudeShopping {
             model: model,
             searches: searches
         )
+        return (plan, promos)
     }
 }
 
-// MARK: Scherm
+// MARK: - Achtergrond: SmartPlanner
+//
+// Eén achtergrond-URLSession: iOS maakt de aanvraag af, ook als je de app verlaat (niet wegvegen).
+// Als het antwoord binnen is, wordt alles meteen toegepast. App open → weekplanning gaat open;
+// app op de achtergrond → melding, tik erop en je zit in je weekplanning.
+
+final class SmartPlanner: NSObject, ObservableObject, URLSessionDataDelegate {
+    static let shared = SmartPlanner()
+    static let sessionId = "fitlog.claude.weekmenu"
+
+    enum Phase: Equatable {
+        case idle, running, failed(String)
+    }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var startedAt: Date? = nil
+    @Published private(set) var usedCache = false
+
+    var isRunning: Bool { phase == .running }
+    var failureMessage: String? {
+        if case .failed(let message) = phase { return message }
+        return nil
+    }
+    /// Door iOS meegegeven als de app op de achtergrond wordt gewekt voor deze sessie.
+    var backgroundCompletion: (() -> Void)? = nil
+
+    private struct Job: Codable {
+        var taskId: Int
+        var started: Date
+        var dates: [String]
+        var theme: String
+        var model: String
+        var searched: Bool
+        var country: String
+        var stores: [String]
+        var cost: Double = 0
+        var searches: Int = 0
+        var attempts: Int = 0
+    }
+
+    private static let jobKey = "smartJob"
+    private var buffers: [Int: Data] = [:]
+    private var session: URLSession!
+
+    private static var bodyURL: URL {
+        let fm = FileManager.default
+        let dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("claude-request.json")
+    }
+
+    private override init() {
+        super.init()
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionId)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.timeoutIntervalForRequest = 300
+        config.timeoutIntervalForResource = 1800
+        session = URLSession(configuration: config, delegate: self, delegateQueue: OperationQueue.main)
+        if let job = loadJob() {
+            phase = .running
+            startedAt = job.started
+            usedCache = !job.searched
+        }
+    }
+
+    /// Zorgt dat de achtergrondsessie (en dus de afhandeling van een lopende aanvraag) actief is.
+    func reconnect() {
+        _ = session
+    }
+
+    // MARK: Starten
+
+    func start(settings s: SmartListSettings, profile: Profile, start: Date, refreshFolders: Bool) {
+        guard !isRunning else { return }
+        guard let key = KeychainStore.read(), !key.isEmpty else {
+            phase = .failed(ClaudeError.noKey.errorDescription ?? "")
+            return
+        }
+        let promos = refreshFolders ? nil : PromoCache.valid(for: s)
+        let request = ClaudeShopping.buildRequest(settings: s, profile: profile, start: start, promos: promos)
+        do {
+            let task = try upload(request.body, model: s.model, apiKey: key)
+            let job = Job(taskId: task.taskIdentifier, started: Date(), dates: request.dates, theme: request.theme,
+                          model: s.model, searched: promos == nil, country: s.country, stores: s.stores)
+            saveJob(job)
+            phase = .running
+            startedAt = job.started
+            usedCache = promos != nil
+            task.resume()
+        } catch {
+            phase = .failed("Kon de aanvraag niet starten: \(error.localizedDescription)")
+        }
+    }
+
+    func dismissError() {
+        if case .failed = phase { phase = .idle }
+    }
+
+    private func upload(_ body: [String: Any], model: String, apiKey: String) throws -> URLSessionUploadTask {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        try data.write(to: Self.bodyURL, options: .atomic)
+        var request = URLRequest(url: ClaudeShopping.endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        if ClaudeShopping.usesFallbacks(model) {
+            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
+        return session.uploadTask(with: request, fromFile: Self.bodyURL)
+    }
+
+    // MARK: URLSession
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        buffers[dataTask.taskIdentifier, default: Data()].append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let data = buffers.removeValue(forKey: task.taskIdentifier) ?? Data()
+        guard var job = loadJob(), job.taskId == task.taskIdentifier else { return }
+        if let error = error {
+            fail("Verbinding met Claude verbroken (\(error.localizedDescription)). Probeer opnieuw.")
+            return
+        }
+        let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard status == 200 else {
+            let message = ((json["error"] as? [String: Any])?["message"] as? String) ?? String(data: data, encoding: .utf8) ?? ""
+            fail(ClaudeError.http(status, message).errorDescription ?? "Fout \(status)")
+            return
+        }
+
+        let served = json["model"] as? String ?? job.model
+        if let usage = json["usage"] as? [String: Any] {
+            job.cost += ClaudeShopping.cost(model: served, usage: usage)
+            job.searches += ClaudeShopping.searchCount(usage)
+        }
+        let content = json["content"] as? [[String: Any]] ?? []
+        let stop = json["stop_reason"] as? String ?? ""
+        if stop == "refusal" { fail(ClaudeError.refusal.errorDescription ?? ""); return }
+        if stop == "max_tokens" { fail(ClaudeError.truncated.errorDescription ?? ""); return }
+
+        if let call = content.first(where: { ($0["type"] as? String) == "tool_use" && ($0["name"] as? String) == "save_shopping_plan" }),
+           let input = call["input"] as? [String: Any] {
+            finish(input, job: job, model: served)
+            return
+        }
+        proceed(job: job, content: content, stop: stop, container: (json["container"] as? [String: Any])?["id"] as? String)
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async {
+            self.backgroundCompletion?()
+            self.backgroundCompletion = nil
+        }
+    }
+
+    // MARK: Afhandeling
+
+    /// Geen lijst in het antwoord (zelden): het gesprek ongewijzigd voortzetten.
+    private func proceed(job: Job, content: [[String: Any]], stop: String, container: String?) {
+        var job = job
+        guard job.attempts < 3, !content.isEmpty, let key = KeychainStore.read(),
+              let raw = try? Data(contentsOf: Self.bodyURL),
+              var body = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
+              var messages = body["messages"] as? [[String: Any]] else {
+            fail(ClaudeError.noPlan.errorDescription ?? "")
+            return
+        }
+        messages.append(["role": "assistant", "content": content])
+        if stop != "pause_turn" {
+            messages.append(["role": "user", "content": "Sla het resultaat nu meteen op met save_shopping_plan."])
+        }
+        body["messages"] = messages
+        if let container = container { body["container"] = container }
+        do {
+            let next = try upload(body, model: job.model, apiKey: key)
+            job.taskId = next.taskIdentifier
+            job.attempts += 1
+            saveJob(job)
+            next.resume()
+        } catch {
+            fail(ClaudeError.noPlan.errorDescription ?? "")
+        }
+    }
+
+    private func finish(_ input: [String: Any], job: Job, model: String) {
+        let result = ClaudeShopping.parse(input, theme: job.theme, model: model, searches: job.searches)
+        var plan = result.plan
+        plan.costUsd = job.cost
+        guard !plan.days.isEmpty || !plan.items.isEmpty else {
+            fail(ClaudeError.noPlan.errorDescription ?? "")
+            return
+        }
+        if job.searched, !result.promos.isEmpty {
+            PromoCache.save(PromoCache(week: PromoCache.weekKey(), country: job.country, stores: job.stores, promos: result.promos))
+        }
+        SmartPlanHistory.add(plan)
+        Store.shared.applySmartPlan(plan)
+        clearJob()
+        phase = .idle
+        startedAt = nil
+
+        if UIApplication.shared.applicationState == .active {
+            Store.shared.showMealPlan = true
+        } else {
+            notify(id: "smartplan-done",
+                   title: "Je weekmenu staat klaar 🍽",
+                   body: "\(plan.weekLabel): \(plan.days.count) dagen gepland, €\(Fmt.num(plan.totalEur, 2)) aan boodschappen. Tik om te bekijken.")
+        }
+    }
+
+    private func fail(_ message: String) {
+        clearJob()
+        phase = .failed(message)
+        startedAt = nil
+        if UIApplication.shared.applicationState != .active {
+            notify(id: "smartplan-failed", title: "Weekmenu niet gelukt", body: message)
+        }
+    }
+
+    /// Bij het openen van de app: een aanvraag die al lang niets meer doet (app weggeveegd) afsluiten.
+    func checkStale() {
+        guard let job = loadJob() else { return }
+        session.getAllTasks { tasks in
+            DispatchQueue.main.async {
+                guard let current = self.loadJob(), current.taskId == job.taskId else { return }
+                let alive = tasks.contains { $0.taskIdentifier == job.taskId && $0.state == .running }
+                let age = Date().timeIntervalSince(job.started)
+                if (!alive && age > 900) || age > 1800 {
+                    self.fail("De aanvraag werd onderbroken (app weggeveegd?). Probeer opnieuw.")
+                }
+            }
+        }
+    }
+
+    private func notify(id: String, title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { _ in }
+    }
+
+    // MARK: Opslag van de lopende aanvraag
+
+    private func loadJob() -> Job? {
+        guard let raw = UserDefaults.standard.data(forKey: Self.jobKey) else { return nil }
+        return try? JSONDecoder().decode(Job.self, from: raw)
+    }
+
+    private func saveJob(_ job: Job) {
+        if let raw = try? JSONEncoder().encode(job) { UserDefaults.standard.set(raw, forKey: Self.jobKey) }
+    }
+
+    private func clearJob() {
+        UserDefaults.standard.removeObject(forKey: Self.jobKey)
+        try? FileManager.default.removeItem(at: Self.bodyURL)
+    }
+}
+
+extension Store {
+    /// Zet de producten op de boodschappenlijst (vorige Claude-producten die je nog niet kocht worden vervangen)
+    /// en de maaltijden in je weekplanning.
+    func applySmartPlan(_ plan: SmartPlan) {
+        data.shopping.removeAll { $0.smart && !$0.checked }
+        for item in plan.items {
+            let detail = ([item.amount, "€\(Fmt.num(item.priceEur, 2))", item.store] + (item.promo.isEmpty ? [] : [item.promo]))
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            addShopping(item.name, amount: detail, category: item.category, smart: true)
+        }
+        applyMealPlan(plan.plannedMeals, prep: plan.prepNotes)
+        save()
+    }
+}
+
+// MARK: - Schermen
+
+/// Lopende aanvraag: met teller. Gebruikt op Vandaag, in de weekplanning en in de slimme weeklijst.
+struct PlannerStatusLine: View {
+    @ObservedObject private var planner = SmartPlanner.shared
+
+    var body: some View {
+        if planner.isRunning, let started = planner.startedAt {
+            HStack(spacing: 12) {
+                ProgressView().tint(.white)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(planner.usedCache ? "Claude maakt je weekmenu…" : "Claude bekijkt de folders en maakt je weekmenu…")
+                        .font(.subheadline.weight(.semibold))
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("\(Fmt.clock(context.date.timeIntervalSince(started))) · je mag de app verlaten, je krijgt een melding")
+                            .font(.caption)
+                            .foregroundStyle(Theme.text2)
+                            .monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
+
+/// Kaart voor het Vandaag-scherm terwijl Claude bezig is.
+struct PlannerBanner: View {
+    @ObservedObject private var planner = SmartPlanner.shared
+
+    var body: some View {
+        if planner.isRunning {
+            PlannerStatusLine().card()
+        }
+    }
+}
+
+/// Samenvatting van het laatste weekmenu (bovenaan de weekplanning).
+struct SmartPlanSummary: View {
+    let plan: SmartPlan
+    var budget: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(plan.weekLabel).font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("€\(Fmt.num(plan.totalEur, 2))").font(.title2.weight(.bold)).monospacedDigit()
+                Text("boodschappen · max. €\(Fmt.num(budget))")
+                    .foregroundStyle(plan.totalEur > budget ? Theme.red : Theme.text2)
+            }
+            Text(meta).font(.caption).foregroundStyle(Theme.text2)
+            if !plan.tips.isEmpty {
+                Text(plan.tips).font(.subheadline).foregroundStyle(Theme.text2)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var meta: String {
+        var parts = ["Thema: \(plan.theme)", "\(plan.items.count) producten"]
+        if plan.costUsd > 0 { parts.append("Claude kostte $\(Fmt.num(plan.costUsd, 3))") }
+        return parts.joined(separator: " · ")
+    }
+}
 
 struct SmartShoppingView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var planner = SmartPlanner.shared
     @State private var settings = SmartListSettings.load()
     @State private var keyInput = ""
     @State private var hasKey = KeychainStore.read() != nil
-    @State private var plan: SmartPlan? = SmartPlanHistory.load().first
-    @State private var busy = false
-    @State private var errorText: String? = nil
-    @State private var applied = false
     @State private var startDate = SmartShoppingView.defaultStart()
+    @State private var refreshFolders = false
+    @State private var lastPlan: SmartPlan? = SmartPlanHistory.load().first
+    @State private var cachedPromos: Int = 0
 
     /// Za/zo → planning vanaf volgende maandag, anders vanaf vandaag.
     static func defaultStart() -> Date {
@@ -513,14 +966,8 @@ struct SmartShoppingView: View {
 
     var body: some View {
         Form {
-            if let plan = plan, !busy {
-                planSection(plan)
-            }
+            statusSection
             generateSection
-            if let errorText = errorText {
-                Section { Text(errorText).foregroundStyle(Theme.red) }
-                    .listRowBackground(Theme.card)
-            }
             budgetSection
             weekSection
             claudeSection
@@ -529,7 +976,43 @@ struct SmartShoppingView: View {
         .background(Theme.bg)
         .navigationTitle("Slimme weeklijst")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: settings) { _, newValue in newValue.save() }
+        .onAppear { refreshInfo() }
+        .onChange(of: settings) { _, newValue in
+            newValue.save()
+            refreshInfo()
+        }
+        .onChange(of: planner.phase) { _, _ in refreshInfo() }
+    }
+
+    private func refreshInfo() {
+        lastPlan = SmartPlanHistory.load().first
+        cachedPromos = PromoCache.valid(for: settings)?.count ?? 0
+    }
+
+    @ViewBuilder
+    private var statusSection: some View {
+        if planner.isRunning {
+            Section { PlannerStatusLine() }
+                .listRowBackground(Theme.card)
+        } else if let message = planner.failureMessage {
+            Section {
+                Text(message).foregroundStyle(Theme.red)
+                Button("Oké") { planner.dismissError() }
+            }
+            .listRowBackground(Theme.card)
+        }
+        if let plan = lastPlan, !planner.isRunning {
+            Section("Laatste weekmenu") {
+                SmartPlanSummary(plan: plan, budget: settings.budget)
+                NavigationLink { MealPlanView() } label: {
+                    Label("Bekijk je weekplanning", systemImage: "calendar")
+                }
+                NavigationLink { ShoppingView() } label: {
+                    Label("Boodschappenlijst", systemImage: "cart")
+                }
+            }
+            .listRowBackground(Theme.card)
+        }
     }
 
     private var costHint: String {
@@ -539,29 +1022,37 @@ struct SmartShoppingView: View {
     private var generateSection: some View {
         Section {
             Button {
-                Task { await generate() }
+                GymReminders.requestPermission { _ in }
+                planner.start(settings: settings, profile: store.data.profile, start: startDate, refreshFolders: refreshFolders)
+                refreshFolders = false
             } label: {
-                HStack {
-                    if busy { ProgressView().tint(.white) }
-                    Text(busy ? "Claude bekijkt de folders…" : (plan == nil ? "Maak mijn weeklijst" : "Nieuwe weeklijst maken"))
-                }
+                Label(lastPlan == nil ? "Maak mijn weekmenu" : "Nieuw weekmenu maken", systemImage: "sparkles")
             }
             .buttonStyle(.primary)
-            .disabled(busy || !hasKey || settings.stores.isEmpty)
+            .disabled(planner.isRunning || !hasKey || settings.stores.isEmpty)
         } footer: {
-            Text(busy
-                 ? "Dit duurt meestal 1 à 2 minuten: Claude zoekt de acties van deze week en rekent je budget uit."
-                 : (hasKey ? "\(costHint) · betaald met je eigen Claude API-tegoed." : "Vul onderaan eerst je Claude API-sleutel in."))
+            Text(hasKey
+                 ? "\(costHint). Klaar = meteen in je weekplanning en op je boodschappenlijst."
+                 : "Vul onderaan eerst je Claude API-sleutel in.")
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets())
     }
 
     private var budgetSection: some View {
-        Section("Budget & winkels") {
+        Section {
             Stepper("Max. budget: €\(Fmt.num(settings.budget))", value: $settings.budget, in: 20...150, step: 5)
             ForEach(SmartListSettings.allStores, id: \.self) { shop in
                 Toggle(shop, isOn: storeBinding(shop))
+            }
+            if cachedPromos > 0 {
+                Toggle("Folders opnieuw zoeken", isOn: $refreshFolders)
+            }
+        } header: {
+            Text("Budget & winkels")
+        } footer: {
+            if cachedPromos > 0 {
+                Text("\(cachedPromos) folderacties van deze week zijn al bekend: een nieuw weekmenu hoeft niet opnieuw te zoeken (sneller en bijna gratis).")
             }
         }
         .listRowBackground(Theme.card)
@@ -630,149 +1121,5 @@ struct SmartShoppingView: View {
             }
             .disabled(keyInput.trimmingCharacters(in: .whitespaces).count < 20)
         }
-    }
-
-    @ViewBuilder
-    private func planSection(_ plan: SmartPlan) -> some View {
-        let over = plan.totalEur > settings.budget
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(plan.weekLabel).font(.headline)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("€\(Fmt.num(plan.totalEur, 2))").font(.title.weight(.bold)).monospacedDigit()
-                    Text("van max. €\(Fmt.num(settings.budget))").foregroundStyle(over ? Theme.red : Theme.text2)
-                }
-                Text("Thema: \(plan.theme) · \(plan.items.count) producten · \(plan.searches) zoekopdrachten")
-                    .font(.caption)
-                    .foregroundStyle(Theme.text2)
-                if !plan.tips.isEmpty {
-                    Text(plan.tips).font(.subheadline).foregroundStyle(Theme.text2).padding(.top, 2)
-                }
-            }
-            .padding(.vertical, 4)
-            Button {
-                apply(plan)
-            } label: {
-                Label(applied ? "Staat op je lijst en in je weekplanning" : "Zet in de app: boodschappen + weekplanning",
-                      systemImage: applied ? "checkmark.circle.fill" : "square.and.arrow.down.fill")
-            }
-            .disabled(applied)
-            if applied {
-                NavigationLink { MealPlanView() } label: {
-                    Label("Bekijk je weekplanning", systemImage: "calendar")
-                }
-            }
-        }
-        .listRowBackground(Theme.card)
-
-        if !plan.days.isEmpty {
-            Section("Weekplanning") {
-                ForEach(plan.days) { d in dayRow(d) }
-            }
-            .listRowBackground(Theme.card)
-        }
-
-        ForEach(Shopping.categories, id: \.self) { cat in
-            let items = plan.items.filter { $0.category == cat }
-            if !items.isEmpty {
-                Section(cat) {
-                    ForEach(items) { item in
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                Text([item.amount, item.store].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.text2)
-                                if !item.promo.isEmpty {
-                                    Label(item.promo, systemImage: "tag.fill")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(Theme.red)
-                                }
-                            }
-                            Spacer()
-                            Text("€\(Fmt.num(item.priceEur, 2))").monospacedDigit()
-                        }
-                    }
-                }
-                .listRowBackground(Theme.card)
-            }
-        }
-    }
-
-    private func isGymDay(_ date: String) -> Bool {
-        store.data.profile.gymDays.contains(Calendar.current.component(.weekday, from: Day.date(date)) - 1)
-    }
-
-    private func dayRow(_ d: SmartDay) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(Day.long(d.date).capitalized).font(.headline)
-                if isGymDay(d.date) {
-                    Image(systemName: "dumbbell.fill").font(.caption).foregroundStyle(Theme.red)
-                }
-                Spacer()
-                Text("\(Fmt.num(d.kcal)) kcal · \(Fmt.num(d.protein)) g eiwit")
-                    .font(.caption)
-                    .foregroundStyle(Theme.text2)
-                    .monospacedDigit()
-            }
-            if !d.prep.isEmpty {
-                Label(d.prep, systemImage: "fork.knife")
-                    .font(.caption)
-                    .foregroundStyle(Theme.text2)
-            }
-            ForEach(d.meals, id: \.self) { m in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(m.time)
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(m.note.isEmpty ? Theme.text2 : Theme.red)
-                        .frame(width: 40, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(m.name).font(.subheadline)
-                        Text(mealMeta(m))
-                            .font(.caption2)
-                            .foregroundStyle(Theme.text2)
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func mealMeta(_ m: SmartMeal) -> String {
-        var parts: [String] = [Meal(rawValue: m.slot)?.label ?? "Eten"]
-        if !m.note.isEmpty { parts.append(m.note) }
-        parts.append("\(Fmt.num(m.kcal)) kcal · \(Fmt.num(m.p)) g eiwit")
-        return parts.joined(separator: " · ")
-    }
-
-    private func apply(_ plan: SmartPlan) {
-        for item in plan.items {
-            let detail = ([item.amount, "€\(Fmt.num(item.priceEur, 2))", item.store] + (item.promo.isEmpty ? [] : [item.promo]))
-                .filter { !$0.isEmpty }
-                .joined(separator: " · ")
-            store.addShopping(item.name, amount: detail, category: item.category)
-        }
-        store.applyMealPlan(plan.plannedMeals, prep: plan.prepNotes)
-        applied = true
-    }
-
-    private func generate() async {
-        guard let key = KeychainStore.read() else {
-            errorText = ClaudeError.noKey.errorDescription
-            return
-        }
-        busy = true
-        errorText = nil
-        applied = false
-        do {
-            let result = try await ClaudeShopping.makePlan(settings: settings, profile: store.data.profile, start: startDate, apiKey: key)
-            SmartPlanHistory.add(result)
-            plan = result
-        } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
-        busy = false
     }
 }
